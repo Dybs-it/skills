@@ -1,10 +1,10 @@
 ---
-decision: 0014
+decision: 0015
 status: accepted
 date: 2026-11-28
 ---
 
-# 0014. The router writes the board to a file the app reads
+# 0015. The router writes the board to a file the app reads
 
 ## Context
 

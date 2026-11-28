@@ -15,7 +15,7 @@
 // <step>  is one of STEPS; <event> is one of EVENTS.
 // --flags prints `--model <m> --effort <e>`, ready for `claude $(...)`.
 // --save (status) also writes the board to dybs/work/.board.json for the
-// Dybs app, which reads files and runs no project script (decision 0014).
+// Dybs app, which reads files and runs no project script (decision 0015).
 // `log` refreshes that file too, so the board follows every step's end.
 // Exit code 0 = answered; 2 = usage or format problem.
 //
@@ -519,7 +519,7 @@ export function board(workDir) {
   return out.sort((a, b) => a.task.localeCompare(b.task));
 }
 
-// The board as the app reads it (decision 0014). One file, replaced whole.
+// The board as the app reads it (decision 0015). One file, replaced whole.
 export const BOARD_FILE = '.board.json';
 export const BOARD_VERSION = 1;
 
