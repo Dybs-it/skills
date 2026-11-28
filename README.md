@@ -196,6 +196,11 @@ With `--json` (and in the saved `dybs/.validation.json`), every doc has a
 `{ who, question, since, ask }`, empty when none. A doc with one is not
 accepted until it is answered (decision 0013).
 
+The work loop's board is saved for the app too: `dybs-route.mjs status
+'dybs/work' --save` writes `dybs/work/.board.json`, and every step's `log`
+refreshes it, with each task's next step and its model and effort, or what it
+waits on from you (decision 0014).
+
 `update` finds Dybs skills in every `.<agent>/skills/` folder (and your home
 folder with `--global`), follows the link a package manager makes for a
 whole skill folder, and only touches skills that are already installed. **It never overwrites your edits:** a file is replaced

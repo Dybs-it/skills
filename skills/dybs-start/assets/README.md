@@ -1,6 +1,6 @@
 ---
 method: dybs
-method-version: 0.6.1
+method-version: 0.7.0
 ---
 
 # dybs/

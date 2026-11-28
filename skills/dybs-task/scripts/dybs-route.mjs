@@ -6,7 +6,7 @@
 //
 // Usage:
 //   node dybs-route.mjs next   <task-folder> [--json]
-//   node dybs-route.mjs status <dybs/work folder> [--json]
+//   node dybs-route.mjs status <dybs/work folder> [--json] [--save]
 //   node dybs-route.mjs items  <task-folder>          the gate's Items and Risks tables
 //   node dybs-route.mjs score  <task-folder> [--json]
 //   node dybs-route.mjs route  <task-folder> <step> [--escalate] [--json|--flags]
@@ -14,13 +14,16 @@
 //
 // <step>  is one of STEPS; <event> is one of EVENTS.
 // --flags prints `--model <m> --effort <e>`, ready for `claude $(...)`.
+// --save (status) also writes the board to dybs/work/.board.json for the
+// Dybs app, which reads files and runs no project script (decision 0014).
+// `log` refreshes that file too, so the board follows every step's end.
 // Exit code 0 = answered; 2 = usage or format problem.
 //
 // The rules live here, as code, so a launcher (the Dybs app, a shell alias, a
 // human) and every skill read one table. quality.md describes them in words.
 // The thresholds are a first guess: tune them from the run logs.
 
-import { readFileSync, appendFileSync, existsSync, lstatSync, readdirSync } from 'node:fs';
+import { readFileSync, appendFileSync, existsSync, lstatSync, readdirSync, writeFileSync, renameSync, rmSync } from 'node:fs';
 import { resolve, join, basename, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -482,7 +485,16 @@ export function working(dir) {
   return out;
 }
 
-// The board: one row per task folder, read from the files. Nothing is stored.
+// The task's `# ` title as a reader sees it; '' when it has none.
+function titleOf(taskText) {
+  const body = lf(taskText).replace(/^---\n[\s\S]*?\n---(?:\n|$)/, '');
+  const m = visible(body).match(/^#[ \t]+(.+?)[ \t]*#*[ \t]*$/m);
+  return m ? oneLine(m[1]) : '';
+}
+
+// The board: one row per task folder, read from the files. `next` is the
+// short form the table prints; `step` is the whole answer of `next`, with
+// the route (model, effort) of a step to run.
 export function board(workDir) {
   const out = [];
   for (const e of readdirSync(workDir, { withFileTypes: true })) {
@@ -491,15 +503,42 @@ export function board(workDir) {
     const task = read(dir, 'task.md');
     const info = task === null ? null : taskInfo(task, { root: projectRoot(dir) });
     const n = nextForTask(dir);
+    const complexity = scoreTask(dir).complexity;
+    const fm = task === null ? {} : frontmatter(task);
     out.push({
       task: e.name,
+      title: task === null ? '' : titleOf(task),
+      idea: TASK_NAME.test(fm.idea || '') ? fm.idea : '',
       status: info ? info.status : 'no task.md',
       lane: info ? info.lane : '',
-      complexity: scoreTask(dir).complexity,
+      complexity,
       next: n.kind === 'run' ? n.step : n.kind === 'stop' ? `you: ${n.reason}` : 'done',
+      step: n.kind === 'run' ? { ...n, ...route(n.step, complexity, { escalate: n.escalate }) } : n,
     });
   }
   return out.sort((a, b) => a.task.localeCompare(b.task));
+}
+
+// The board as the app reads it (decision 0014). One file, replaced whole.
+export const BOARD_FILE = '.board.json';
+export const BOARD_VERSION = 1;
+
+export function boardFile(workDir, now = new Date()) {
+  return { version: BOARD_VERSION, at: now.toISOString(), tasks: board(workDir) };
+}
+
+// Written beside the task folders, through a new file renamed over the old
+// one, so a reader never sees half a board and a link at the name is
+// replaced, never followed.
+export function saveBoard(workDir, now = new Date()) {
+  const file = join(workDir, BOARD_FILE);
+  let st = null;
+  try { st = lstatSync(file); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  if (st && !st.isFile() && !st.isSymbolicLink()) throw new Error(`${BOARD_FILE} is not a regular file`);
+  const tmp = join(workDir, `${BOARD_FILE}.${process.pid}.tmp`);
+  writeFileSync(tmp, JSON.stringify(boardFile(workDir, now), null, 2) + '\n', { flag: 'wx' });
+  try { renameSync(tmp, file); } catch (e) { rmSync(tmp, { force: true }); throw e; }
+  return file;
 }
 
 const oneLine = (s) => String(s ?? '').replace(/[\r\n|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
@@ -537,6 +576,7 @@ function main(argv) {
     const dir = resolve(pos[0] || '');
     if (!pos[0] || !existsSync(dir) || !lstatSync(dir).isDirectory()) throw new Error(`not a folder: ${pos[0] ?? '(none)'}`);
     const b = board(dir);
+    if (flags.has('--save')) saveBoard(dir);
     if (json) return console.log(JSON.stringify(b));
     if (!b.length) return console.log('No tasks.');
     console.log('| Task | Status | Lane | Size | Next |\n|---|---|---|---|---|');
@@ -565,6 +605,11 @@ function main(argv) {
     const head = existsSync(file) ? '' : `# Run log: ${basename(dir)}\n\n`;
     appendFileSync(file, head + logLine({ step, event, complexity: s.complexity, ...r, ranOn: value('--ran-on'), note: value('--note') }));
     console.log(`Logged ${step} ${event} (complexity ${s.complexity}, routed ${r.model} ${r.effort}).`);
+    // The app's board follows the step. A board that cannot be written never
+    // fails the log: the line is in, and the next log tries again.
+    if (projectRoot(dir)) {
+      try { saveBoard(resolve(dir, '..')); } catch (e) { console.log(`warn: ${BOARD_FILE} was not updated (${e.message})`); }
+    }
     if (event === 'stuck') {
       const up = route(step, s.complexity, { escalate: true });
       console.log(up.model === r.model && r.effort === 'high'
