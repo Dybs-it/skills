@@ -708,3 +708,9 @@ test('an existing test is not evidence for the gate until it is proven', () => {
   assert.match(gateTables(retro), /\| AC1 \| P0 \| NONE \|/);
   assert.match(gateTables(retro.replace('| existing |', '| proven |')), /\| AC1 \| P0 \| FULL \| tests\/a\.test\.js:1 \|/);
 });
+
+test('dybs-tests rebuilds when a test runs built output, and keeps the plan's test locations current', () => {
+  const t = readFileSync(join(SKILLS_SRC, 'dybs-tests/SKILL.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(t, /rebuild after breaking the code, or the test stays green for the wrong reason/);
+  assert.match(t, /bring every `path:line` in the Test column up to date: the gate reads them as evidence/);
+});
