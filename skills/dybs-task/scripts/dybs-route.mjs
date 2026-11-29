@@ -371,14 +371,33 @@ export function gateDecision(gateText) {
 // decision (stale evidence, a format problem). undefined when it cannot be
 // asked, and the text of gate.md has to do.
 export function askGate(dir) {
+  const info = askGateInfo(dir);
+  return info === undefined ? undefined : info.decision;
+}
+
+// The gate script's whole answer, for the board (decision 0016): the
+// decision, why it is stale, the coverage and the reasons it gave. null
+// fields when it gave none; undefined when the script cannot be asked.
+export function askGateInfo(dir) {
   const script = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..', 'dybs-gate', 'scripts', 'dybs-gate.mjs');
   if (!existsSync(script)) return undefined;
   const r = spawnSync(process.execPath, [script, join(dir, 'gate.md'), '--json'], { encoding: 'utf8', cwd: projectRoot(dir) || dir });
   if (r.error) return undefined;
-  try {
-    const d = JSON.parse(r.stdout).decision;
-    return ['PASS', 'CONCERNS', 'WAIVED', 'FAIL'].includes(d) ? d : null;
-  } catch { return null; }
+  const none = { decision: null, stale: null, stats: null, fail: [], concerns: [], problems: [] };
+  let j;
+  try { j = JSON.parse(r.stdout); } catch { return none; }
+  if (!j || typeof j !== 'object') return none;
+  const lines = (list) => (Array.isArray(list) ? list.filter((x) => typeof x === 'string').slice(0, 20).map(oneLine) : []);
+  const pctOf = (n) => (Number.isFinite(n) ? n : null);
+  const st = j.stats && typeof j.stats === 'object' ? j.stats : null;
+  return {
+    decision: ['PASS', 'CONCERNS', 'WAIVED', 'FAIL'].includes(j.decision) ? j.decision : null,
+    stale: typeof j.stale === 'string' ? oneLine(j.stale) : null,
+    stats: st ? { p0: pctOf(st.p0), p1: pctOf(st.p1), overall: pctOf(st.overall), items: pctOf(st.items) } : null,
+    fail: lines(j.fail),
+    concerns: lines(j.concerns),
+    problems: lines(j.problems),
+  };
 }
 
 export function parseLog(logText) {
@@ -464,9 +483,14 @@ export function next(files, { root = null } = {}) {
   return stop('merge', 'The PR text is ready. Open and merge the PR, then run dybs-done to close the task.');
 }
 
-export function nextForTask(dir) {
+// `gateInfo` is askGateInfo's answer when the caller already asked it (the
+// board asks once per task), so the gate script runs once.
+export function nextForTask(dir, { gateInfo } = {}) {
   const files = { task: read(dir, 'task.md'), testPlan: read(dir, 'test-plan.md'), review: read(dir, 'review.md'), gate: read(dir, 'gate.md'), pr: read(dir, 'pr.md'), log: read(dir, 'log.md') };
-  if (files.gate !== null) files.gateDecision = askGate(dir);
+  if (files.gate !== null) {
+    const info = gateInfo === undefined ? askGateInfo(dir) : gateInfo;
+    files.gateDecision = info === undefined ? undefined : info.decision;
+  }
   files.pullRequests = working(dir)['pull-requests'] || null;
   return next(files, { root: projectRoot(dir) });
 }
@@ -502,7 +526,10 @@ export function board(workDir) {
     const dir = join(workDir, e.name);
     const task = read(dir, 'task.md');
     const info = task === null ? null : taskInfo(task, { root: projectRoot(dir) });
-    const n = nextForTask(dir);
+    // The gate as its script decides it now, not as gate.md last said it.
+    const hasGate = read(dir, 'gate.md') !== null;
+    const gateInfo = hasGate ? askGateInfo(dir) : undefined;
+    const n = nextForTask(dir, { gateInfo });
     const complexity = scoreTask(dir).complexity;
     const fm = task === null ? {} : frontmatter(task);
     out.push({
@@ -514,6 +541,11 @@ export function board(workDir) {
       complexity,
       next: n.kind === 'run' ? n.step : n.kind === 'stop' ? `you: ${n.reason}` : 'done',
       step: n.kind === 'run' ? { ...n, ...route(n.step, complexity, { escalate: n.escalate }) } : n,
+      // null: no gate.md yet. `computed: false`: the gate script is not
+      // installed, so nothing here is its answer.
+      gate: !hasGate ? null : gateInfo === undefined
+        ? { computed: false, decision: null, stale: null, stats: null, fail: [], concerns: [], problems: [] }
+        : { computed: true, ...gateInfo },
     });
   }
   return out.sort((a, b) => a.task.localeCompare(b.task));

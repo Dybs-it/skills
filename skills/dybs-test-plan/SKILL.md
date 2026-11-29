@@ -74,6 +74,23 @@ One row per scenario: id (`<task>-<LEVEL>-<nn>`, for example
 criterion, every risk of 6 or more and every edge-case finding that matters
 gets at least one scenario. Prefer the lowest level that proves it.
 
+## When the code is already built
+
+A full-lane task that was built, or even merged, without its test plan
+still needs one before review and gate can judge it (`dybs-done` sends it
+here). Plan it the same way, from the task and the code as it is now, and
+say in **Scope** that the plan was written after the build. Two rules
+change:
+
+- A scenario an existing test already proves gets that test's `path:line`
+  and `green` only after you ran the test and saw it pass. Never from
+  reading it alone.
+- A scenario no test proves stays `planned`. Do not write the test here:
+  `dybs-build` (or `dybs-tests`) writes it, as for any planned scenario.
+
+Seams you could not agree with the human stay marked as assumptions to
+confirm. Then the loop goes on as usual: the router names the next step.
+
 ## Check in
 
 Validate by hand: every criterion and every risk of 6 or more is covered by

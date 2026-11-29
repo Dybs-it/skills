@@ -31,6 +31,12 @@ Check, do not assume:
 If any of these fails, do not mark the task done. Say what is missing and
 which skill closes it (`dybs-route.mjs next` names it).
 
+A full-lane task merged without its test plan, review or gate is the same
+case, not a special one: run the missing steps on the merged code, in
+order (`dybs-test-plan`, see "When the code is already built" there, then
+the steps the router names), and fix what they find in a new change. The
+task is done only when its gate holds for what was merged.
+
 ## 2. What did this teach?
 
 Compare what was built with `dybs/context/`. Write under **Learned** in

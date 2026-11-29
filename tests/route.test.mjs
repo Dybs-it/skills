@@ -651,3 +651,14 @@ test('next reads the pull request policy from working.md, and works without the 
   writeFileSync(join(root, 'dybs/context/working.md'), '---\ndoc: working\npull-requests: None\n---\n\n# How we work\n');
   assert.equal(JSON.parse(run('next', dir, '--json').stdout).reason, 'merge');
 });
+
+test('a full-lane task merged without its plan, review or gate is closed by running them, never by skipping', () => {
+  const read = (p) => readFileSync(join(SKILLS_SRC, p), 'utf8').replace(/\s+/g, ' ');
+  const done = read('dybs-done/SKILL.md');
+  assert.match(done, /A full-lane task merged without its test plan, review or gate is the same case/);
+  assert.match(done, /The task is done only when its gate holds for what was merged\./);
+  const plan = read('dybs-test-plan/SKILL.md');
+  assert.match(plan, /## When the code is already built/);
+  assert.match(plan, /`green` only after you ran the test and saw it pass\. Never from reading it alone\./);
+  assert.match(plan, /A scenario no test proves stays `planned`\. Do not write the test here/);
+});
