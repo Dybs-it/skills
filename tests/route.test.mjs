@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, symlinkSync, lstatSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, relative, sep } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { score, route, logLine, taskInfo, findings, next, gateItems, gateTables, gateDecision, testLocations, scenarios, MAX_BUILDS, STEPS, SKILLS, LEVELS, MODELS, EFFORTS, ROUTES, MAX_ROUNDS } from '../skills/dybs-task/scripts/dybs-route.mjs';
+import { score, route, logLine, taskInfo, findings, next, gateItems, gateTables, gateDecision, testLocations, scenarios, board, saveBoard, BOARD_FILE, BOARD_VERSION, MAX_BUILDS, STEPS, SKILLS, LEVELS, MODELS, EFFORTS, ROUTES, MAX_ROUNDS } from '../skills/dybs-task/scripts/dybs-route.mjs';
 import { SKILLS_SRC, QUALITY } from '../src/update.mjs';
 
 const SCRIPT = join(SKILLS_SRC, 'dybs-task/scripts/dybs-route.mjs');
@@ -344,6 +344,68 @@ test('status prints the board from the task folders and stores nothing', () => {
   const b = JSON.parse(run('status', join(root, 'dybs/work'), '--json').stdout);
   assert.deepEqual(b.map((r) => [r.task, r.status, r.next]), [['empty', 'no task.md', 'task'], ['t', 'review', 'review']]);
   assert.match(run('status', join(root, 'dybs/work')).stdout, /\| t \| review \| fast \| S \| review \|/);
+});
+
+test('status prints the board without --save and writes nothing', () => {
+  const { root, dir } = project();
+  writeFileSync(join(dir, 'task.md'), task({ status: 'review' }));
+  run('status', join(root, 'dybs/work'), '--json');
+  assert.equal(existsSync(join(root, 'dybs/work', BOARD_FILE)), false);
+});
+
+test('each board row carries the title, the idea and the whole next answer with its route', () => {
+  const { root, dir } = project();
+  execFileSync('rm', [join(dir, 'test-plan.md')]);
+  writeFileSync(join(dir, 'task.md'), task().replace('---\n', '---\nidea: the-nudge\n'));
+  const [row] = board(join(root, 'dybs/work'));
+  assert.equal(row.title, 'T');
+  assert.equal(row.idea, 'the-nudge');
+  assert.deepEqual(row.step, { kind: 'run', step: 'build', skill: 'dybs-build', escalate: false, model: 'sonnet', effort: 'medium' });
+  writeFileSync(join(dir, 'task.md'), task({ status: 'stopped' }));
+  assert.deepEqual(board(join(root, 'dybs/work'))[0].step.kind, 'stop');
+});
+
+test('status --save writes dybs/work/.board.json, version 1, the same rows as --json', () => {
+  const { root, dir } = project();
+  writeFileSync(join(dir, 'task.md'), task({ status: 'review' }));
+  const rows = JSON.parse(run('status', join(root, 'dybs/work'), '--json', '--save').stdout);
+  const saved = JSON.parse(readFileSync(join(root, 'dybs/work', BOARD_FILE), 'utf8'));
+  assert.equal(saved.version, BOARD_VERSION);
+  assert.equal(saved.version, 1);
+  assert.match(saved.at, /^\d{4}-\d{2}-\d{2}T/);
+  assert.deepEqual(saved.tasks, rows);
+  assert.deepEqual(readdirSync(join(root, 'dybs/work')).filter((n) => n.endsWith('.tmp')), []);
+});
+
+test('every log refreshes the saved board, so it follows the step that just ended', () => {
+  const { root, dir } = project();
+  writeFileSync(join(dir, 'task.md'), task({ status: 'building' }));
+  assert.equal(run('log', dir, 'build', 'done').status, 0);
+  let saved = JSON.parse(readFileSync(join(root, 'dybs/work', BOARD_FILE), 'utf8'));
+  assert.equal(saved.tasks[0].status, 'building');
+  writeFileSync(join(dir, 'task.md'), task({ status: 'done' }));
+  assert.equal(run('log', dir, 'done', 'done').status, 0);
+  saved = JSON.parse(readFileSync(join(root, 'dybs/work', BOARD_FILE), 'utf8'));
+  assert.deepEqual(saved.tasks[0].step, { kind: 'done' });
+});
+
+test('a link at the board name is replaced, never written through', () => {
+  const { root } = project();
+  const outside = join(mkdtempSync(join(tmpdir(), 'dybs-outside-')), 'victim.txt');
+  writeFileSync(outside, 'keep me');
+  symlinkSync(outside, join(root, 'dybs/work', BOARD_FILE));
+  saveBoard(join(root, 'dybs/work'));
+  assert.equal(readFileSync(outside, 'utf8'), 'keep me');
+  assert.equal(lstatSync(join(root, 'dybs/work', BOARD_FILE)).isFile(), true);
+});
+
+test('a board that cannot be written warns and never fails the log', () => {
+  const { root, dir } = project();
+  mkdirSync(join(root, 'dybs/work', BOARD_FILE));
+  const r = run('log', dir, 'build', 'start');
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /warn: \.board\.json was not updated/);
+  assert.match(readFileSync(join(dir, 'log.md'), 'utf8'), /build \| start/);
 });
 
 // --- The gate's items table, built from the plan ---

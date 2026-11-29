@@ -1644,6 +1644,33 @@ test('dybs-pr compares the gate commit as a full id', () => {
 
 // --- Run log (dybs-route.mjs) ---
 
+test('the saved board is an output like the log: uncommitted or committed, it never makes the gate stale', () => {
+  const { repo, gatePath: file } = committedGate(gate({ items: [full('a', 'P0')] }));
+  const cli = join(ROOT, 'skills/dybs-gate/scripts/dybs-gate.mjs');
+  const code = () => { try { execFileSync('node', [cli, file], { stdio: 'pipe' }); return 0; } catch (e) { return e.status; } };
+  const g = (...a) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8' });
+  writeFileSync(join(repo, 'dybs/work/.board.json'), '{"version":1,"at":"2026-11-28T10:00:00.000Z","tasks":[]}\n');
+  assert.equal(code(), 0, 'an uncommitted board');
+  g('add', '.'); g('commit', '-qm', 'gate and board');
+  assert.equal(code(), 0, 'a committed board');
+  // Only the board beside the task folders: anything else there is evidence.
+  writeFileSync(join(repo, 'dybs/work/.notes.json'), '{}');
+  assert.equal(code(), 3);
+  rmSync(repo, { recursive: true });
+});
+
+test('logging a passed gate keeps it PASS, though the log saves the board', () => {
+  const { repo, gatePath: file } = committedGate(gate({ items: [full('a', 'P0')] }));
+  const cli = join(ROOT, 'skills/dybs-gate/scripts/dybs-gate.mjs');
+  const route = join(ROOT, 'skills/dybs-task/scripts/dybs-route.mjs');
+  const code = () => { try { execFileSync('node', [cli, file], { stdio: 'pipe' }); return 0; } catch (e) { return e.status; } };
+  assert.equal(code(), 0);
+  execFileSync('node', [route, 'log', join(repo, 'dybs/work/t'), 'gate', 'done'], { stdio: 'pipe' });
+  assert.ok(existsSync(join(repo, 'dybs/work/.board.json')), 'the log saved the board');
+  assert.equal(code(), 0, 'still PASS after the log');
+  rmSync(repo, { recursive: true });
+});
+
 test("the task's run log is an output like pr.md: uncommitted or committed, it never makes the gate stale", () => {
   const { repo, gatePath: file } = committedGate(gate({ items: [full('a', 'P0')] }));
   const cli = join(ROOT, 'skills/dybs-gate/scripts/dybs-gate.mjs');

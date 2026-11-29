@@ -91,7 +91,9 @@ The human overrules it with `lane: fast` or `lane: full` in the task's
 frontmatter. `node '<skills>/dybs-task/scripts/dybs-route.mjs' next
 'dybs/work/<task>'` names the next step, or what the task waits on from the
 human; `status 'dybs/work'` prints the board. Both read the files and store
-nothing.
+nothing; `status 'dybs/work' --save` also writes the board to
+`dybs/work/.board.json` for the Dybs app, and every `log` (below) refreshes
+that file, so it follows the end of each step. Never edit it by hand.
 
 A review's findings are checklist items, so the loop can see what is open:
 `- [ ] **V1** ...` is open, `- [x] **V1** ...` is closed (with the test or
