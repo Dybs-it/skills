@@ -259,7 +259,7 @@ test('with the project at hand, large files send a two-file task the full lane',
 });
 
 test('findings are counted from checklist items: open, fixed, and questions for the human', () => {
-  assert.deepEqual(findings(review({ open: 2, fixed: 3, human: 1, round: 2 })), { total: 6, fixed: 3, open: 2, human: 1, stale: false, round: 2 });
+  assert.deepEqual(findings(review({ open: 2, fixed: 3, human: 1, round: 2 })), { total: 6, fixed: 3, open: 2, human: 1, stale: false, round: 2, maxRounds: 3 });
   assert.equal(findings(review({ status: 'stale' })).stale, true);
   assert.equal(findings('- [ ] **V1** {{what}}').total, 0);
   assert.equal(findings('<!--\n- [ ] **V1** hidden\n-->').total, 0);
@@ -718,4 +718,22 @@ test("dybs-tests rebuilds when a test runs built output, and keeps the plan's te
 test("a later review round checks each closed finding by reverting its fix in a throwaway copy", () => {
   const r = readFileSync(join(SKILLS_SRC, 'dybs-review/SKILL.md'), 'utf8').replace(/\s+/g, ' ');
   assert.match(r, /in a throwaway copy of the tree \(never the working tree\), revert that one fix and run the test the finding names\. It must fail/);
+});
+
+test('after the round cap, the human can allow more rounds for one task with max-rounds', () => {
+  const capped = review({ open: 2, round: 3 });
+  assert.equal(step({ task: task({ status: 'review' }), review: capped }), 'stop:review-rounds');
+  assert.match(next({ task: task({ status: 'review' }), review: capped }).detail, /set max-rounds in review\.md's frontmatter/);
+  const raised = capped.replace('round: 3', 'round: 3\nmax-rounds: 4');
+  assert.equal(step({ task: task({ status: 'review' }), review: raised }), 'build');
+  // The fixes make the review stale: the fourth round runs, a fifth does not.
+  assert.equal(step({ task: task({ status: 'review' }), review: raised.replace('status: current', 'status: stale') }), 'review');
+  const round4 = raised.replace('round: 3', 'round: 4');
+  assert.equal(step({ task: task({ status: 'review' }), review: round4 }), 'stop:review-rounds');
+});
+
+test('max-rounds never lowers the cap and never passes the limit', () => {
+  assert.equal(findings(review({ round: 1 }).replace('round: 1', 'round: 1\nmax-rounds: 2')).maxRounds, 3);
+  assert.equal(findings(review({ round: 1 }).replace('round: 1', 'round: 1\nmax-rounds: 99')).maxRounds, 6);
+  assert.equal(findings(review({ round: 1 }).replace('round: 1', 'round: 1\nmax-rounds: lots')).maxRounds, 3);
 });

@@ -105,7 +105,10 @@ documented`), or delete the `(needs human: ...)` part to send it back to
 `P` spec, `C` context, `X` security, `V` verification. After a review with open findings
 the task goes back to `dybs-build`; a build that changes code sets
 `status: stale` in `review.md`, and the change is reviewed again, at most
-three times before it goes to the human.
+three times before it goes to the human. When the human sends findings
+back to build after that, they allow one more round with `max-rounds: 4`
+in `review.md`'s frontmatter (at most 6). Only the human sets it, never
+an agent on its own.
 
 A decision is not a step, so no `log` saves the board after it. Whoever
 writes a human's decision into a task's files (a finding ticked or sent

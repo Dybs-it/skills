@@ -40,6 +40,8 @@ export const FAST = { files: 2, lines: 600, criteria: 3 };
 export const MAX_STUCK = 2;
 // Reviews of one task before open findings go to the human.
 export const MAX_ROUNDS = 3;
+// The most a human can raise it to for one task (`max-rounds` in review.md).
+export const MAX_ROUNDS_LIMIT = 6;
 // Builds of one task that report done before the loop stops asking for more.
 export const MAX_BUILDS = 5;
 export const EVENTS = ['start', 'done', 'stuck', 'escalate'];
@@ -261,7 +263,12 @@ export function findings(reviewText) {
   const open = items.filter((m) => m[1] === ' ');
   const human = open.filter((m) => /\(needs human\b/i.test(m[2])).length;
   const round = Number.isInteger(Number(fm.round)) && Number(fm.round) > 0 ? Number(fm.round) : 1;
-  return { total: items.length, fixed: items.length - open.length, open: open.length - human, human, stale: (fm.status || '').toLowerCase() === 'stale', round };
+  // Only the human raises the cap for one task (`max-rounds: 5` in
+  // review.md), after they sent findings back once the cap was reached.
+  // Never lower than the default, never more than MAX_ROUNDS_LIMIT.
+  const asked = Number(fm['max-rounds']);
+  const maxRounds = Number.isInteger(asked) && asked > MAX_ROUNDS ? Math.min(asked, MAX_ROUNDS_LIMIT) : MAX_ROUNDS;
+  return { total: items.length, fixed: items.length - open.length, open: open.length - human, human, stale: (fm.status || '').toLowerCase() === 'stale', round, maxRounds };
 }
 
 // The scenarios of a test plan per status.
@@ -469,11 +476,11 @@ export function next(files, { root = null } = {}) {
   // them: a test never seen failing proves nothing (decision 0016).
   if (sc.existing > 0) return once('tests', 'scenarios are still `existing`, never seen failing');
   if (!rv || rv.stale) {
-    if (rv && rv.round >= MAX_ROUNDS) return stop('review-rounds', `Reviewed ${rv.round} times and the code still changed afterwards. Look at review.md.`);
+    if (rv && rv.round >= rv.maxRounds) return stop('review-rounds', `Reviewed ${rv.round} times and the code still changed afterwards. Look at review.md; to allow one more round, set max-rounds in its frontmatter.`);
     return guarded('review');
   }
   if (rv.open > 0) {
-    if (rv.round >= MAX_ROUNDS) return stop('review-rounds', `${rv.open} findings are still open after ${rv.round} reviews.`);
+    if (rv.round >= rv.maxRounds) return stop('review-rounds', `${rv.open} findings are still open after ${rv.round} reviews. To send them back to build for one more round, set max-rounds in review.md's frontmatter.`);
     return guarded('build');
   }
   if (rv.human > 0) return stop('findings', `${rv.human} review findings need your decision. They are marked (needs human) in review.md.`);
