@@ -714,3 +714,8 @@ test("dybs-tests rebuilds when a test runs built output, and keeps the plan's te
   assert.match(t, /rebuild after breaking the code, or the test stays green for the wrong reason/);
   assert.match(t, /bring every `path:line` in the Test column up to date: the gate reads them as evidence/);
 });
+
+test("a later review round checks each closed finding by reverting its fix in a throwaway copy", () => {
+  const r = readFileSync(join(SKILLS_SRC, 'dybs-review/SKILL.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(r, /in a throwaway copy of the tree \(never the working tree\), revert that one fix and run the test the finding names\. It must fail/);
+});

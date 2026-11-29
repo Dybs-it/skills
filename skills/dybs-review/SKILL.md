@@ -113,7 +113,12 @@ finding that is a design question rather than a fix ends with
 When `review.md` already exists this is a later round: keep the ticked
 findings as they are, check that each one really is closed (untick it and
 say why if not), add new findings with new ids, add one to `round:` in the
-frontmatter and set `status: current`.
+frontmatter and set `status: current`. "Really closed" is checked, not
+read: in a throwaway copy of the tree (never the working tree), revert
+that one fix and run the test the finding names. It must fail; restore
+nothing in the real tree, since it was never touched. A finding closed
+without a test (a doc, a style fix) is checked by reading the change. Say
+in the Verification section how each one was checked.
 **Do not merge or rerank across axes:** code can follow every standard and
 still do the wrong thing, or do the right thing against every convention,
 and one axis must not hide the other. End with one line: the number of
