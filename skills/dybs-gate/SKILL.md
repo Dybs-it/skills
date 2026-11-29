@@ -76,21 +76,21 @@ quotes, and check `<task>` against the naming rule in `quality.md` first. A
 path that holds a `'`, or a task folder named against that rule, is never put
 in a command: stop and ask the human to rename it. The evidence must be
 committed first: if `git status --porcelain --untracked-files=all` shows any change other than
-this task's `gate.md`, `pr.md` and `log.md`, the board `dybs/work/.board.json` and other tasks' folders `dybs/work/<other-task>/` (code, tests, and the gate's inputs such as
-`review.md`, `test-plan.md`, `task.md` and the context docs all count),
+this task's `gate.md`, `pr.md` and `log.md`, the board `dybs/work/.board.json` and other tasks' folders `dybs/work/<other-task>/` (code, tests, the gate's inputs such as
+`review.md`, `test-plan.md`, `task.md` and the context docs, and a folder that holds a test this gate cites all count),
 ask the human to commit them (or do it on their word). If they would rather
 not, write `commit: uncommitted` and say so: a gate on uncommitted work
 proves nothing about a commit, it is stale and not decided. Then set `commit:` in
-the frontmatter to the last commit that changed anything besides those
-files (`git log -1 --format=%h -- . ':(exclude,literal)dybs/work/<task>/gate.md'
-':(exclude,literal)dybs/work/<task>/pr.md'
-':(exclude,literal)dybs/work/<task>/log.md'
-':(exclude,literal)dybs/work/.board.json'`, plus one
-`':(exclude,literal)dybs/work/<other-task>'` for each other task folder), once the tables are checked against
-it, and run the script. When it differs, the script names the evidence commit. Another task's folder is
-one named by the rule in `quality.md`; anything else under `dybs/work/`, and
-a folder holding a test this gate cites, still counts. Two tasks on one
-branch therefore never make each other's gate stale. In a git repository the script itself refuses to
+the frontmatter to the commit the tables are checked against (usually
+`HEAD`) and run the script. It works out the evidence commit itself, by the
+rule in `quality.md`, and when `commit:` names another one it says `STALE`
+and names the evidence commit: check the tables against that commit, set
+`commit:` to it, and run the script again. Never work the evidence commit out
+by hand with `git log`: a hand-made exclusion list can disagree with the
+script. Another task's folder is one named by the rule in `quality.md`;
+anything else under `dybs/work/`, and a folder holding a test this gate
+cites, still counts. Two tasks on one branch therefore never make each
+other's gate stale. In a git repository the script itself refuses to
 decide (`STALE`, exit 3) while other changes are uncommitted, while a
 tracked file is flagged assume-unchanged or skip-worktree (git status cannot
 see its edits), while a test cited as FULL evidence is not a regular file in

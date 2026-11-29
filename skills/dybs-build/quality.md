@@ -264,6 +264,19 @@ the human's name, a date no later than today, and an expiry date. Security
 items are never waived, and a risk without a known category is treated as
 security. A waived gap still counts as a gap.
 
+The gate decides only on committed evidence. In a git repository
+`commit:` in `gate.md` names the evidence commit: the last commit that
+changed anything that is evidence. Only this task's `gate.md`, `pr.md` and
+`log.md`, the board `dybs/work/.board.json` and other tasks' folders
+`dybs/work/<other-task>/` are not evidence, so committing them, or leaving
+them uncommitted, never makes the gate stale. Another task's folder sits
+directly under `dybs/work/`, is named by the rule above and is not this
+task's own (compared without case). But a folder that holds a test this gate
+cites is evidence, and so is a regular file named like a task folder and
+anything else under `dybs/work/`. Any other change, uncommitted or since
+`commit:`, makes the gate **stale**: not decided until it is run again.
+The script works this out; never by hand.
+
 The decision is computed by `dybs-gate/scripts/dybs-gate.mjs`, never by an
 agent. Without the script the gate is **not computed**, and a gate that was
 not computed never counts as PASS.

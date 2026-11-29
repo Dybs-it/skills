@@ -30,8 +30,11 @@ first stale again, without end. Jos decided to fix it (gap 18).
   that holds a test this gate cites.
 - The rule lives in `dybs-gate.mjs` (`otherTask`), for the uncommitted
   check, the evidence commit and the last comparison with the tree alike.
-  `dybs-gate` and `dybs-pr` say it in their text; the router asks the
-  script and has no copy.
+  Each other folder is excluded with a trailing `/`, so only the files
+  beneath it are left out, never a regular file of the same name.
+  `quality.md` states the rule; `dybs-gate`, `dybs-pr` and the router ask
+  the script and work out no evidence commit by hand, since a hand-made
+  exclusion list missed the cited-folder exception (Codex review, PR #8).
 
 ## Consequences
 

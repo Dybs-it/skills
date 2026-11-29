@@ -788,7 +788,10 @@ export function freshness(gatePath, text) {
   }
   // Literal: a task folder named with `*` or `?` must exclude only its own
   // gate.md and pr.md, never other tasks' (pathspec magic would match them).
-  const excluded = [gateRel, prRel, logRel, boardRel, ...others.map((n) => `${workRel}${n}`)].map((f) => `:(exclude,literal)${f}`);
+  // The trailing slash keeps each exclusion to the files beneath the folder:
+  // without it the pathspec also matches a regular file of that name, so a
+  // folder replaced by a file in history would hide the file from the check.
+  const excluded = [gateRel, prRel, logRel, boardRel, ...others.map((n) => `${workRel}${n}/`)].map((f) => `:(exclude,literal)${f}`);
   const evidenceHead = () => git(top, ['log', '-1', '--format=%H', '--', '.', ...excluded]);
   try { head = evidenceHead(); } catch {
     return { status: 'stale', reason: 'git could not read the history of the evidence. Fix the repository and run the gate again' };
