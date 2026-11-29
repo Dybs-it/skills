@@ -1710,3 +1710,83 @@ test("the task's run log is an output like pr.md: uncommitted or committed, it n
   assert.equal(code(), 3);
   rmSync(repo, { recursive: true });
 });
+
+// --- Two tasks on one branch (gap 18) ---
+
+// Each task's gate commit used to make the other's gate stale, and back.
+const twoTasks = () => {
+  const { repo, gatePath: file } = committedGate(gate({ items: [full('a', 'P0')] }));
+  const cli = join(ROOT, 'skills/dybs-gate/scripts/dybs-gate.mjs');
+  const code = () => { try { execFileSync('node', [cli, file], { stdio: 'pipe' }); return 0; } catch (e) { return e.status; } };
+  const g = (...a) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8' });
+  const put = (p, c) => { mkdirSync(dirname(join(repo, p)), { recursive: true }); writeFileSync(join(repo, p), c); };
+  const commit = (m) => { g('add', '-A'); g('commit', '-qm', m); };
+  return { repo, code, put, commit };
+};
+
+test("another task's gate commit never makes this task's gate stale, either way round", () => {
+  const { repo, code, put, commit } = twoTasks();
+  assert.equal(code(), 0);
+  commit('gate t');
+  put('dybs/work/u/task.md', '# Task: u\n');
+  put('dybs/work/u/gate.md', '---\ncommit: abc1234\n---\n');
+  put('dybs/work/u/pr.md', 'pr\n');
+  put('dybs/work/.board.json', '{}\n');
+  commit('gate u');
+  assert.equal(code(), 0, "u's gate commit after t's");
+  put('dybs/work/u/review.md', 'x\n');
+  commit('more of u');
+  assert.equal(code(), 0, "any file in u's folder");
+  rmSync(repo, { recursive: true });
+});
+
+test("an uncommitted change in another task's folder never makes this task's gate stale", () => {
+  const { repo, code, put } = twoTasks();
+  put('dybs/work/u/gate.md', 'draft\n');
+  put('dybs/work/u/sub/notes.md', 'x\n');
+  assert.equal(code(), 0);
+  rmSync(repo, { recursive: true });
+});
+
+test('code, this task\'s task.md and the context docs still make the gate stale beside another task', () => {
+  for (const [p, c] of [['tests/a.test.js', 'changed\n'], ['dybs/work/t/task.md', '# Task: t\n'], ['dybs/context/prd.md', '# PRD\n']]) {
+    const { repo, code, put, commit } = twoTasks();
+    put('dybs/work/u/gate.md', 'u\n');
+    put(p, c);
+    assert.equal(code(), 3, `uncommitted ${p}`);
+    commit('u and more');
+    assert.equal(code(), 3, `committed ${p}`);
+    rmSync(repo, { recursive: true });
+  }
+});
+
+test('a folder named like a task outside dybs/work, or a folder under it named against the rule, still counts', () => {
+  for (const p of ['u/gate.md', 'work/u/gate.md', 'dybs/u/gate.md', 'dybs/work/.u/gate.md', 'dybs/work/-u/gate.md', 'dybs/work/notes.md']) {
+    const { repo, code, put, commit } = twoTasks();
+    put(p, 'x\n');
+    assert.equal(code(), 3, `uncommitted ${p}`);
+    commit(p);
+    assert.equal(code(), 3, `committed ${p}`);
+    rmSync(repo, { recursive: true });
+  }
+});
+
+test("a folder that differs from this task's only in case, or one holding cited evidence, still counts", () => {
+  {
+    const { repo, code, put, commit } = twoTasks();
+    put('dybs/work/T/task.md', 'x\n');
+    assert.equal(code(), 3, 'uncommitted');
+    commit('T');
+    assert.equal(code(), 3, 'committed');
+    rmSync(repo, { recursive: true });
+  }
+  const { repo, gatePath: file } = committedGate(gate({ items: [['a', 'P0', 'FULL', 'dybs/work/u/a.test.js:1', 'no']] }), { 'dybs/work/u/a.test.js': 'test\n' });
+  const cli = join(ROOT, 'skills/dybs-gate/scripts/dybs-gate.mjs');
+  const code = () => { try { execFileSync('node', [cli, file], { stdio: 'pipe' }); return 0; } catch (e) { return e.status; } };
+  assert.equal(code(), 0);
+  writeFileSync(join(repo, 'dybs/work/u/a.test.js'), 'changed\n');
+  assert.equal(code(), 3, 'uncommitted');
+  execFileSync('git', ['-C', repo, 'commit', '-qam', 'u']);
+  assert.equal(code(), 3, 'committed');
+  rmSync(repo, { recursive: true });
+});
