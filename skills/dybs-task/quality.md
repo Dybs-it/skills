@@ -132,7 +132,10 @@ without `dybs-test-plan` installed:
   Covers | Test | Status`. `Id` is `<task>-<LEVEL>-NN`, `Covers` names the
   `AC#`/`R#`, `Test` is the `path:line` that proves it, and `Status` is
   `planned`, then `green` (written first, now passing), `proven` (seen
-  failing with the behaviour broken) or `stuck` (see dybs-tests).
+  failing with the behaviour broken) or `stuck` (see dybs-tests). In a
+  plan written after the build, a test that already existed and passes is
+  `existing` until `dybs-tests` proves it; the router sends it there before
+  the review, and the gate does not count it as evidence.
 
 ## Risk
 

@@ -659,9 +659,10 @@ test('a full-lane task merged without its plan, review or gate is closed by runn
   assert.match(done, /The task is done only when its gate holds for what was merged\./);
   const plan = read('dybs-test-plan/SKILL.md');
   assert.match(plan, /## When the code is already built/);
-  assert.match(plan, /`green` only after you ran the test and saw it pass\. Never from reading it alone\./);
+  assert.match(plan, /Status `existing`, only after you ran the test and saw it pass\. Never from reading it alone\./);
   assert.match(plan, /A scenario no test proves stays `planned`\. Do not write the test here/);
-  assert.match(plan, /An existing test was never seen failing, so it is `green`, not `proven`\./);
+  assert.match(plan, /and to `dybs-tests` for what is `existing`/);
+  assert.match(read('dybs-tests/SKILL.md'), /A scenario with Status `existing`/);
 });
 
 test('a human decision written into a task saves the board, though no step logs it', () => {
@@ -676,4 +677,34 @@ test('dybs-build marks a covered risk mitigated and takes up a task already in r
   const b = readFileSync(join(SKILLS_SRC, 'dybs-build/SKILL.md'), 'utf8').replace(/\s+/g, ' ');
   assert.match(b, /set that risk's Status to `mitigated`: the gate counts every risk still `open`/);
   assert.match(b, /If it says `review` \(a fix round after a review, or a plan written after the build\), set it to `building` too/);
+});
+
+// --- A plan written after the build (decision 0016): existing tests are proven by the router's order ---
+
+test('a plan written after the build: existing tests go to dybs-tests before the review', () => {
+  const retro = plan({ scenarios: 2 }).replaceAll('| planned |', '| existing |');
+  assert.equal(step({ task: task({ status: 'review' }), testPlan: retro }), 'tests');
+  assert.equal(next({ task: task({ status: 'review' }), testPlan: retro }).skill, 'dybs-tests');
+  // Proven: on to the review as usual.
+  assert.equal(step({ task: task({ status: 'review' }), testPlan: retro.replaceAll('| existing |', '| proven |') }), 'review');
+});
+
+test('planned work is built first, then the existing tests are proven', () => {
+  const mixed = plan({ scenarios: 2 }).replace('| planned |', '| existing |');
+  assert.equal(step({ task: task({ status: 'review' }), testPlan: mixed }), 'build');
+  assert.equal(step({ task: task({ status: 'review' }), testPlan: mixed.replaceAll('| planned |', '| green |') }), 'tests');
+});
+
+test('dybs-tests that keeps leaving existing tests unproven stops for the human', () => {
+  const retro = plan({ scenarios: 2 }).replaceAll('| planned |', '| existing |');
+  const twice = ['- 2026-11-29T10:00Z | tests | done', '- 2026-11-29T10:10Z | tests | done'].join('\n');
+  assert.equal(step({ task: task({ status: 'review' }), testPlan: retro, log: twice }), 'stop:no-progress');
+});
+
+test('an existing test is not evidence for the gate until it is proven', () => {
+  const retro = ['## Acceptance criteria', '', '- **AC1** (P0, R1): given a, when b, then c', '', '## Scenarios', '',
+    '| Id | Priority | Level | Seam | Given / when / then | Covers | Test | Status |', '|---|---|---|---|---|---|---|---|',
+    '| t-UNIT-1 | P1 | unit | x | g | AC1 | `tests/a.test.js:1` | existing |', ''].join('\n');
+  assert.match(gateTables(retro), /\| AC1 \| P0 \| NONE \|/);
+  assert.match(gateTables(retro.replace('| existing |', '| proven |')), /\| AC1 \| P0 \| FULL \| tests\/a\.test\.js:1 \|/);
 });

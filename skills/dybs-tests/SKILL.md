@@ -53,6 +53,10 @@ For each scenario on code that already works:
    test, or record why it cannot be proven.
 4. Fill in Test and set Status to `proven`.
 
+A scenario with Status `existing` (a plan written after the build) already
+has its test: start at step 2 and prove it. The router sends the task here
+until none is left `existing`.
+
 ## When a test fails and should not
 
 Look for the cause in this order: the test's data or setup, timing (a wait

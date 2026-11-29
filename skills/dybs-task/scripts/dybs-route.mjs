@@ -269,7 +269,7 @@ export function scenarios(planText) {
   const scen = section(planText, 'Scenarios');
   const col = column(scen, 'Status');
   const prio = column(scen, 'Priority');
-  const out = { total: 0, planned: 0, stuck: 0, optional: 0 };
+  const out = { total: 0, planned: 0, stuck: 0, optional: 0, existing: 0 };
   if (col < 0) return out;
   for (const r of rows(scen)) {
     const st = (r[col] || '').toLowerCase();
@@ -278,6 +278,9 @@ export function scenarios(planText) {
     if (st === 'planned' && prio >= 0 && (r[prio] || '').toUpperCase() === 'P3') out.optional += 1;
     else if (st === 'planned') out.planned += 1;
     if (st === 'stuck') out.stuck += 1;
+    // A test that existed before the plan and was never seen failing
+    // (dybs-test-plan, "When the code is already built"): dybs-tests proves it.
+    if (st === 'existing') out.existing += 1;
   }
   return out;
 }
@@ -462,6 +465,9 @@ export function next(files, { root = null } = {}) {
     if (builds >= MAX_BUILDS) return stop('no-progress', `build reported done ${builds} times and the task is still not ready for review. Look at its last check-in.`);
     return guarded('build');
   }
+  // Tests that existed before the plan are proven before anyone reviews on
+  // them: a test never seen failing proves nothing (decision 0016).
+  if (sc.existing > 0) return once('tests', 'scenarios are still `existing`, never seen failing');
   if (!rv || rv.stale) {
     if (rv && rv.round >= MAX_ROUNDS) return stop('review-rounds', `Reviewed ${rv.round} times and the code still changed afterwards. Look at review.md.`);
     return guarded('review');

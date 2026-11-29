@@ -29,9 +29,13 @@ to close it, but no skill said how to get there afterwards.
 - **A merged task without its steps gets them afterwards.** `dybs-done`
   sends it through the missing steps in order, starting with
   `dybs-test-plan`, whose new section "When the code is already built"
-  says how: a scenario is `green` only after its existing test ran and
-  passed; the rest stay `planned` for `dybs-build`. The task is done only
-  when its gate holds for what was merged.
+  says how: a scenario an existing test covers is `existing` (it ran and
+  passed, but nobody saw it fail); the rest stay `planned`. The router
+  sends `planned` to `dybs-build`, then `existing` to `dybs-tests`, which
+  proves each by breaking the code and sets it `proven`, before the
+  review; the gate does not count `existing` as evidence. The order is in
+  the router, not only in the skill text. The task is done only when its
+  gate holds for what was merged.
 
 ## Consequences
 
