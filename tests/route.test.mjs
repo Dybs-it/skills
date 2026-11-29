@@ -661,4 +661,5 @@ test('a full-lane task merged without its plan, review or gate is closed by runn
   assert.match(plan, /## When the code is already built/);
   assert.match(plan, /`green` only after you ran the test and saw it pass\. Never from reading it alone\./);
   assert.match(plan, /A scenario no test proves stays `planned`\. Do not write the test here/);
+  assert.match(plan, /An existing test was never seen failing, so it is `green`, not `proven`\./);
 });

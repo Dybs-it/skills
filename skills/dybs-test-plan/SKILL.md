@@ -87,6 +87,10 @@ change:
   reading it alone.
 - A scenario no test proves stays `planned`. Do not write the test here:
   `dybs-build` (or `dybs-tests`) writes it, as for any planned scenario.
+- An existing test was never seen failing, so it is `green`, not `proven`.
+  Before the review, `dybs-tests` proves each one by breaking the code on
+  purpose (see "Proof" in `quality.md`) and sets it to `proven`. Say so in
+  the check-in: the router does not ask for it.
 
 Seams you could not agree with the human stay marked as assumptions to
 confirm. Then the loop goes on as usual: the router names the next step.
