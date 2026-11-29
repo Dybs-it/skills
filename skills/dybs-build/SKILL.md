@@ -64,7 +64,10 @@ the plan's Test and Status columns, and the checkboxes in `review.md`.
 
 Do not write all tests first and then all code: each slice teaches the next.
 Never skip, delete or weaken a test to get green, and never change an
-assertion to match what the code happens to do.
+assertion to match what the code happens to do. The one exception is a
+human decision that changes behaviour an existing test asserts: change
+that assertion to the decided behaviour, name the decision in the test and
+in the plan, and list it in the check-in. Never quietly.
 
 ## Review findings you do not fix
 

@@ -139,6 +139,9 @@ without `dybs-test-plan` installed:
   plan written after the build, a test that already existed and passes is
   `existing` until `dybs-tests` proves it; the router sends it there before
   the review, and the gate does not count it as evidence.
+- **Open questions:** what only the human can answer, one per line, with
+  the scenario or risk it holds and your recommended answer. A scenario
+  waiting on one says `(needs human: Q1)`. Empty when there is nothing.
 
 ## Risk
 

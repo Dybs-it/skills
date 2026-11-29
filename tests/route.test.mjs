@@ -749,3 +749,11 @@ test('dybs-tests marks an existing review stale when it changed a test', () => {
   const t = readFileSync(join(SKILLS_SRC, 'dybs-tests/SKILL.md'), 'utf8').replace(/\s+/g, ' ');
   assert.match(t, /A test you changed is new evidence: when the task already has a `review\.md`, set `status: stale`/);
 });
+
+test("a plan has a place for the human's open questions, and a decided change to an asserted behaviour is never quiet", () => {
+  const q = readFileSync(join(SKILLS_SRC, 'dybs-test-plan/quality.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(q, /\*\*Open questions:\*\* what only the human can answer/);
+  assert.match(readFileSync(join(SKILLS_SRC, 'dybs-test-plan/template.md'), 'utf8'), /^## Open questions$/m);
+  const b = readFileSync(join(SKILLS_SRC, 'dybs-build/SKILL.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(b, /a human decision that changes behaviour an existing test asserts: change that assertion to the decided behaviour, name the decision in the test and in the plan/);
+});

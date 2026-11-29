@@ -36,3 +36,7 @@ updated: {{YYYY-MM-DD}}
 | Id | Priority | Level | Seam | Given / when / then | Covers | Test | Status |
 |---|---|---|---|---|---|---|---|
 | {{task}}-UNIT-01 | P0 | unit | {{seam}} | {{...}} | AC1, R1 | {{path:line}} | planned |
+
+## Open questions
+
+<!-- What only the human can answer: the scenario or risk it holds, and your recommended answer. Empty when there is nothing. -->
