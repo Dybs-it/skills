@@ -579,10 +579,10 @@ export function decide({ items, risks, waivers }, today = localDate()) {
 }
 
 // Whether gate.md's evidence is the committed state it names. Inside a git
-// repository the gate decides only when nothing but this task's gate.md and
-// pr.md is uncommitted, and when its `commit:` names the last commit that
-// changed anything else: committing those two outputs moves HEAD but no
-// evidence. Outside git nothing is committed, so nothing is decided (stale).
+// repository the gate decides only when nothing but this task's gate.md,
+// pr.md and log.md, the board and other tasks' folders is uncommitted, and
+// when its `commit:` names the last commit that changed anything else:
+// committing those moves HEAD but no evidence. Outside git nothing is committed, so nothing is decided (stale).
 // Whether a `.git` entry (folder or file) sits in `dir` or above it.
 function insideGitFolder(dir) {
   for (let d = resolve(dir); ; d = dirname(d)) {
@@ -633,7 +633,8 @@ export function freshness(gatePath, text) {
   }
   // The naming rule quality.md sets, so no command built from it is unsafe.
   const taskName = gateRel.split('/').slice(-2)[0];
-  if (!/^[\p{L}\p{N}][\p{L}\p{N}._-]*$/u.test(taskName)) {
+  const TASK_RULE = /^[\p{L}\p{N}][\p{L}\p{N}._-]*$/u;
+  if (!TASK_RULE.test(taskName)) {
     return { status: 'stale', reason: `the task folder ${taskName} is not named by the rule in quality.md (letters and digits in any script, ".", "_" and "-", starting with a letter or digit). Rename it and run the gate again` };
   }
   const prRel = `${gateRel.slice(0, gateRel.lastIndexOf('/') + 1)}pr.md`;
@@ -647,8 +648,25 @@ export function freshness(gatePath, text) {
   // (decision 0015) is generated output like the log, never evidence.
   const boardRel = `${rootRel}dybs/work/.board.json`;
   const outputs = new Set([gateRel, prRel, logRel, boardRel]);
-  const notOutput = (f) => !outputs.has(f);
+  // Another task's folder beside this one (dybs/work/<other>/, named by the
+  // rule in quality.md) is that task's work, never this task's evidence: its
+  // gate commit must not make this gate stale, or two tasks on one branch
+  // make each other stale in turn. Names are compared without case or
+  // Unicode form, so this task's own folder is never taken for another one.
+  // A folder holding a test this gate cites is evidence all the same.
+  const workRel = `${rootRel}dybs/work/`;
+  const same = (n) => n.normalize('NFC').toLowerCase();
+  const otherTask = (f) => {
+    if (!f.startsWith(workRel)) return null;
+    const rest = f.slice(workRel.length);
+    const slash = rest.indexOf('/');
+    if (slash <= 0) return null;
+    const name = rest.slice(0, slash);
+    return TASK_RULE.test(name) && same(name) !== same(taskName) && !citedFolders.has(same(name)) ? name : null;
+  };
+  const notOutput = (f) => !outputs.has(f) && !otherTask(f);
   const cited = [];
+  const citedFolders = new Set();
   // The highest line each cited file is cited at.
   const lines = new Map();
   for (const item of parseGate(text).items) {
@@ -666,6 +684,7 @@ export function freshness(gatePath, text) {
         return { status: 'stale', reason: `cited evidence ${file} holds a backslash, which names a different file on Windows than in Git. Cite it with / as Git writes paths and run the gate again` };
       }
       cited.push(inRepo);
+      if (inRepo.startsWith(workRel)) citedFolders.add(same(inRepo.slice(workRel.length).split('/')[0]));
       lines.set(inRepo, Math.max(lines.get(inRepo) ?? 0, Number(t.slice(t.lastIndexOf(':') + 1))));
     }
   }
@@ -690,7 +709,7 @@ export function freshness(gatePath, text) {
       if (e[0] === 'R' || e[0] === 'C') paths.push(entries[++i]);
     }
     const changed = paths.filter((f) => f && notOutput(f));
-    if (changed.length) return { status: 'stale', reason: `uncommitted changes besides gate.md, pr.md, log.md and dybs/work/.board.json: ${changed.slice(0, 5).join(', ')}${changed.length > 5 ? ', …' : ''}. Commit the evidence first` };
+    if (changed.length) return { status: 'stale', reason: `uncommitted changes besides this task's gate.md, pr.md and log.md, other tasks' folders and dybs/work/.board.json: ${changed.slice(0, 5).join(', ')}${changed.length > 5 ? ', …' : ''}. Commit the evidence first` };
     // `git status` is blind to a tracked file flagged assume-unchanged or
     // skip-worktree: its edits never show above. Such a file cannot be
     // vouched for, so it makes the evidence stale (a lowercase tag from
@@ -758,10 +777,22 @@ export function freshness(gatePath, text) {
   const before = dirty();
   if (before) return before;
   let head;
+  // The other tasks' folders the history holds, each excluded by name below.
+  let others;
+  // Git failing here is never "nothing to check": it is refused.
+  try {
+    const touched = execFileSync('git', ['-C', top, 'log', '--full-history', '--format=', '--name-only', '-z', '--', `:(literal)${rootRel}dybs/work`], { encoding: 'utf8', maxBuffer: GIT_MAX, stdio: ['ignore', 'pipe', 'ignore'] });
+    others = [...new Set(touched.split('\0').map((f) => otherTask(f.replace(/^\n+/, ''))).filter(Boolean))];
+  } catch {
+    return { status: 'stale', reason: 'git could not read the history of the evidence. Fix the repository and run the gate again' };
+  }
   // Literal: a task folder named with `*` or `?` must exclude only its own
   // gate.md and pr.md, never other tasks' (pathspec magic would match them).
-  const evidenceHead = () => git(top, ['log', '-1', '--format=%H', '--', '.', `:(exclude,literal)${gateRel}`, `:(exclude,literal)${prRel}`, `:(exclude,literal)${logRel}`, `:(exclude,literal)${boardRel}`]);
-  // Git failing here is never "nothing to check": it is refused.
+  // The trailing slash keeps each exclusion to the files beneath the folder:
+  // without it the pathspec also matches a regular file of that name, so a
+  // folder replaced by a file in history would hide the file from the check.
+  const excluded = [gateRel, prRel, logRel, boardRel, ...others.map((n) => `${workRel}${n}/`)].map((f) => `:(exclude,literal)${f}`);
+  const evidenceHead = () => git(top, ['log', '-1', '--format=%H', '--', '.', ...excluded]);
   try { head = evidenceHead(); } catch {
     return { status: 'stale', reason: 'git could not read the history of the evidence. Fix the repository and run the gate again' };
   }
@@ -840,12 +871,12 @@ export function freshness(gatePath, text) {
   // evidence commit itself: an edit or a commit since shows either way.
   let since;
   try {
-    since = execFileSync('git', ['-C', top, 'diff', '--name-only', '-z', '--no-ext-diff', '--ignore-submodules=none', head, '--', '.', `:(exclude,literal)${gateRel}`, `:(exclude,literal)${prRel}`, `:(exclude,literal)${logRel}`, `:(exclude,literal)${boardRel}`], { encoding: 'utf8', maxBuffer: GIT_MAX, stdio: ['ignore', 'pipe', 'pipe'] });
+    since = execFileSync('git', ['-C', top, 'diff', '--name-only', '-z', '--no-ext-diff', '--ignore-submodules=none', head, '--', '.', ...excluded], { encoding: 'utf8', maxBuffer: GIT_MAX, stdio: ['ignore', 'pipe', 'pipe'] });
   } catch (e) {
     const said = String(e.stderr || '').trim().split('\n')[0];
     return { status: 'stale', reason: `git could not compare the tree with the evidence commit (${said || e.message}). Fix the repository and run the gate again` };
   }
-  if (since.split('\0').some(Boolean)) return { status: 'stale', head: short, reason: 'the evidence changed while the gate was checking it. Run the gate again' };
+  if (since.split('\0').some((f) => f && notOutput(f))) return { status: 'stale', head: short, reason: 'the evidence changed while the gate was checking it. Run the gate again' };
   // The diff sees tracked files only: an ignored input added while it ran
   // is caught by one more look at the tree, the last thing before the decision.
   // That look compares with HEAD, so a commit made while it ran would leave

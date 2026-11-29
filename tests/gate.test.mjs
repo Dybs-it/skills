@@ -6,6 +6,7 @@ import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { committedGate } from './gate-repo.mjs';
+import { QUALITY as QUALITY_SKILLS } from '../src/update.mjs';
 import { parseGate, decide, tableUnder, headingCount, visible, waiverIssue } from '../skills/dybs-gate/scripts/dybs-gate.mjs';
 const headingCountFor = (text) => headingCount(text, 'Waivers');
 
@@ -421,7 +422,7 @@ test('review counts untracked files before calling a change empty; pr ignores it
   const review = readFileSync(join(ROOT, 'skills/dybs-review/SKILL.md'), 'utf8').replace(/\s+/g, ' ');
   assert.match(review, /empty only when both the diff and the untracked list are empty/);
   const pr = readFileSync(join(ROOT, 'skills/dybs-pr/SKILL.md'), 'utf8').replace(/\s+/g, ' ');
-  assert.match(pr, /any uncommitted change other than this task's `gate\.md`, `pr\.md` and `log\.md`/);
+  assert.match(pr, /Only the script decides whether the gate is fresh/);
   assert.match(pr, /A changed `review\.md`, `test-plan\.md`, `task\.md` or context doc is a gate input/);
   const gateSkill = readFileSync(join(ROOT, 'skills/dybs-gate/SKILL.md'), 'utf8').replace(/\s+/g, ' ');
   assert.match(gateSkill, /any change other than this task's `gate\.md`, `pr\.md` and `log\.md`/);
@@ -515,26 +516,18 @@ test('indented table rows are refused: under a list item they still render', () 
 });
 
 test('dybs-pr: committing gate.md and pr.md never makes the gate stale', () => {
-  const skill = readFileSync(join(ROOT, 'skills/dybs-pr/SKILL.md'), 'utf8');
-  const spec = ":(exclude,literal)dybs/work/<task>/gate.md";
-  assert.ok(skill.includes(spec) && skill.includes(":(exclude,literal)dybs/work/<task>/pr.md"));
-  // The documented command, run for real: code commit, gate, then the gate's own commit.
-  const repo = mkdtempSync(join(tmpdir(), 'dybs-pr-'));
-  const git = (...a) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' }).trim();
-  git('init', '-q');
-  writeFileSync(join(repo, 'code.js'), 'x');
-  git('add', '.'); git('commit', '-qm', 'code');
-  const gateCommit = git('rev-parse', '--short', 'HEAD');
-  execFileSync('mkdir', ['-p', join(repo, 'dybs/work/t')]);
-  writeFileSync(join(repo, 'dybs/work/t/gate.md'), `commit: ${gateCommit}`);
-  writeFileSync(join(repo, 'dybs/work/t/pr.md'), 'pr');
-  git('add', '.'); git('commit', '-qm', 'gate');
-  const last = () => git('log', '-1', '--format=%h', '--', '.', ':(exclude,literal)dybs/work/t/gate.md', ':(exclude,literal)dybs/work/t/pr.md');
-  assert.equal(last(), gateCommit);
+  // The skill reads freshness from the script; the script, run for real:
+  // code commit, gate, then the gate's own commit with pr.md and log.md.
+  const { repo, gatePath: file } = committedGate(gate({ items: [full('a', 'P0')] }));
+  const g = (...a) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8' });
+  writeFileSync(join(repo, 'dybs/work/t/pr.md'), 'pr\n');
+  writeFileSync(join(repo, 'dybs/work/t/log.md'), 'log\n');
+  g('add', '-A'); g('commit', '-qm', 'gate');
+  assert.equal(runGate(file).code, 0);
   // A real change afterwards does make it stale.
   writeFileSync(join(repo, 'code.js'), 'y');
-  git('commit', '-qam', 'more code');
-  assert.notEqual(last(), gateCommit);
+  g('add', '-A'); g('commit', '-qm', 'more code');
+  assert.equal(runGate(file).code, 3);
   rmSync(repo, { recursive: true });
 });
 
@@ -1024,10 +1017,10 @@ test('a gate reached through a task folder link retargeted mid-check gets no dec
   for (const d of [repo, outside, bin]) rmSync(d, { recursive: true });
 });
 
-test('dybs-gate documents the literal exclusions the gate itself uses', () => {
-  const skill = readFileSync(join(ROOT, 'skills/dybs-gate/SKILL.md'), 'utf8');
-  assert.ok(skill.includes(":(exclude,literal)dybs/work/<task>/gate.md") && skill.includes(":(exclude,literal)dybs/work/<task>/pr.md"));
-  assert.doesNotMatch(skill, /:\(exclude\)/);
+test('dybs-gate lets the script name the evidence commit', () => {
+  const skill = readFileSync(join(ROOT, 'skills/dybs-gate/SKILL.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(skill, /when `commit:` names another one it says `STALE` and names the evidence commit/);
+  assert.doesNotMatch(skill, /:\(exclude/);
 });
 
 test('a task folder recreated with the same inode mid-check gets no decision', async () => {
@@ -1307,11 +1300,11 @@ test('a gate input that git ignores gets no decision', () => {
 });
 
 test('the PR and gate skills list untracked files one by one', () => {
-  for (const skill of ['dybs-gate', 'dybs-pr']) {
-    const t = readFileSync(join(ROOT, 'skills', skill, 'SKILL.md'), 'utf8');
-    assert.match(t, /`git status --porcelain --untracked-files=all`/, skill);
-    assert.doesNotMatch(t, /`git status --porcelain`/, skill);
-  }
+  const t = readFileSync(join(ROOT, 'skills/dybs-gate/SKILL.md'), 'utf8');
+  assert.match(t, /`git status --porcelain --untracked-files=all`/);
+  assert.doesNotMatch(t, /`git status --porcelain`/);
+  // dybs-pr runs no git status of its own: the script lists the files.
+  assert.doesNotMatch(readFileSync(join(ROOT, 'skills/dybs-pr/SKILL.md'), 'utf8'), /git status --porcelain/);
 });
 
 // --- Codex review on PR #3 (a0bae56): security rows are P0; linked gate inputs get no decision ---
@@ -1636,10 +1629,9 @@ test('a Security cell naming a prototype property is no value', () => {
   }
 });
 
-test('dybs-pr compares the gate commit as a full id', () => {
+test('dybs-pr quotes the evidence commit the script prints', () => {
   const t = readFileSync(join(ROOT, 'skills/dybs-pr/SKILL.md'), 'utf8').replace(/\s+/g, ' ');
-  assert.match(t, /git log -1 --format=%H/);
-  assert.match(t, /Compare full commit ids, never as written: resolve `commit:` with `git rev-parse --verify --end-of-options '<commit>\^\{commit\}'` first/);
+  assert.match(t, /When it is fresh it prints the decision and `evidence: commit <id>`/);
 });
 
 // --- Run log (dybs-route.mjs) ---
@@ -1709,4 +1701,130 @@ test("the task's run log is an output like pr.md: uncommitted or committed, it n
   writeFileSync(join(repo, 'dybs/work/t/notes.md'), 'x');
   assert.equal(code(), 3);
   rmSync(repo, { recursive: true });
+});
+
+// --- Two tasks on one branch (gap 18) ---
+
+// Each task's gate commit used to make the other's gate stale, and back.
+const twoTasks = () => {
+  const { repo, gatePath: file } = committedGate(gate({ items: [full('a', 'P0')] }));
+  const cli = join(ROOT, 'skills/dybs-gate/scripts/dybs-gate.mjs');
+  const code = () => { try { execFileSync('node', [cli, file], { stdio: 'pipe' }); return 0; } catch (e) { return e.status; } };
+  const g = (...a) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8' });
+  const put = (p, c) => { mkdirSync(dirname(join(repo, p)), { recursive: true }); writeFileSync(join(repo, p), c); };
+  const commit = (m) => { g('add', '-A'); g('commit', '-qm', m); };
+  return { repo, code, put, commit };
+};
+
+test("another task's gate commit never makes this task's gate stale, either way round", () => {
+  const { repo, code, put, commit } = twoTasks();
+  assert.equal(code(), 0);
+  commit('gate t');
+  put('dybs/work/u/task.md', '# Task: u\n');
+  put('dybs/work/u/gate.md', '---\ncommit: abc1234\n---\n');
+  put('dybs/work/u/pr.md', 'pr\n');
+  put('dybs/work/.board.json', '{}\n');
+  commit('gate u');
+  assert.equal(code(), 0, "u's gate commit after t's");
+  put('dybs/work/u/review.md', 'x\n');
+  commit('more of u');
+  assert.equal(code(), 0, "any file in u's folder");
+  rmSync(repo, { recursive: true });
+});
+
+test("an uncommitted change in another task's folder never makes this task's gate stale", () => {
+  const { repo, code, put } = twoTasks();
+  put('dybs/work/u/gate.md', 'draft\n');
+  put('dybs/work/u/sub/notes.md', 'x\n');
+  assert.equal(code(), 0);
+  rmSync(repo, { recursive: true });
+});
+
+test('code, this task\'s task.md and the context docs still make the gate stale beside another task', () => {
+  for (const [p, c] of [['tests/a.test.js', 'changed\n'], ['dybs/work/t/task.md', '# Task: t\n'], ['dybs/context/prd.md', '# PRD\n']]) {
+    const { repo, code, put, commit } = twoTasks();
+    put('dybs/work/u/gate.md', 'u\n');
+    put(p, c);
+    assert.equal(code(), 3, `uncommitted ${p}`);
+    commit('u and more');
+    assert.equal(code(), 3, `committed ${p}`);
+    rmSync(repo, { recursive: true });
+  }
+});
+
+test('a folder named like a task outside dybs/work, or a folder under it named against the rule, still counts', () => {
+  for (const p of ['u/gate.md', 'work/u/gate.md', 'dybs/u/gate.md', 'dybs/work/.u/gate.md', 'dybs/work/-u/gate.md', 'dybs/work/notes.md']) {
+    const { repo, code, put, commit } = twoTasks();
+    put(p, 'x\n');
+    assert.equal(code(), 3, `uncommitted ${p}`);
+    commit(p);
+    assert.equal(code(), 3, `committed ${p}`);
+    rmSync(repo, { recursive: true });
+  }
+});
+
+test("a folder that differs from this task's only in case, or one holding cited evidence, still counts", () => {
+  {
+    const { repo, code, put, commit } = twoTasks();
+    put('dybs/work/T/task.md', 'x\n');
+    assert.equal(code(), 3, 'uncommitted');
+    commit('T');
+    assert.equal(code(), 3, 'committed');
+    rmSync(repo, { recursive: true });
+  }
+  const { repo, gatePath: file } = committedGate(gate({ items: [['a', 'P0', 'FULL', 'dybs/work/u/a.test.js:1', 'no']] }), { 'dybs/work/u/a.test.js': 'test\n' });
+  const cli = join(ROOT, 'skills/dybs-gate/scripts/dybs-gate.mjs');
+  const code = () => { try { execFileSync('node', [cli, file], { stdio: 'pipe' }); return 0; } catch (e) { return e.status; } };
+  assert.equal(code(), 0);
+  writeFileSync(join(repo, 'dybs/work/u/a.test.js'), 'changed\n');
+  assert.equal(code(), 3, 'uncommitted');
+  execFileSync('git', ['-C', repo, 'commit', '-qam', 'u']);
+  assert.equal(code(), 3, 'committed');
+  rmSync(repo, { recursive: true });
+});
+
+test("a file that replaces another task's folder in history is still evidence (Codex P2)", () => {
+  const { repo, code, put, commit } = twoTasks();
+  put('dybs/work/u/gate.md', 'u\n');
+  commit('gate u');
+  assert.equal(code(), 0, "u's folder is not evidence");
+  // dybs/work/u becomes a regular file: no task folder any more, so it counts.
+  rmSync(join(repo, 'dybs/work/u'), { recursive: true });
+  writeFileSync(join(repo, 'dybs/work/u'), 'a file\n');
+  assert.equal(code(), 3, 'uncommitted');
+  commit('u is a file now');
+  assert.equal(code(), 3, 'committed');
+  rmSync(repo, { recursive: true });
+});
+
+test("a gate whose commit: is a change to a cited test in another task's folder is fresh (Codex P2)", () => {
+  const { repo, gatePath: file } = committedGate(gate({ items: [['a', 'P0', 'FULL', 'dybs/work/u/a.test.js:1', 'no']] }), { 'dybs/work/u/a.test.js': 'test\n' });
+  const g = (...a) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8' }).trim();
+  writeFileSync(join(repo, 'dybs/work/u/a.test.js'), 'test, changed\n');
+  g('commit', '-qam', 'change the cited test');
+  const head = g('rev-parse', '--short=7', 'HEAD');
+  writeFileSync(file, readFileSync(file, 'utf8').replace(/^commit: .*$/m, `commit: ${head}`));
+  const r = runGate(file);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, new RegExp(`evidence: commit ${head}`));
+  rmSync(repo, { recursive: true });
+});
+
+test('dybs-pr and dybs-gate leave freshness to the script, with no hand-made git log to disagree with it (Codex P2)', () => {
+  for (const s of ['dybs-pr', 'dybs-gate']) {
+    const t = readFileSync(join(ROOT, `skills/${s}/SKILL.md`), 'utf8').replace(/\s+/g, ' ');
+    assert.doesNotMatch(t, /git log -/, s);
+    assert.doesNotMatch(t, /:\(exclude/, s);
+    assert.match(t, /Never work (freshness|the evidence commit) out by hand/, s);
+    assert.match(t, /a folder (that holds|holding) a test this gate cites/, s);
+  }
+});
+
+test('quality.md states which changes are evidence, as the gate script does (Codex P1)', () => {
+  for (const s of QUALITY_SKILLS) {
+    const q = readFileSync(join(ROOT, `skills/${s}/quality.md`), 'utf8').replace(/\s+/g, ' ');
+    assert.match(q, /this task's `gate\.md`, `pr\.md` and `log\.md`, the board `dybs\/work\/\.board\.json` and other tasks' folders `dybs\/work\/<other-task>\/` are not evidence/, s);
+    assert.match(q, /a folder that holds a test this gate cites is evidence/, s);
+    assert.match(q, /a regular file named like a task folder/, s);
+  }
 });
