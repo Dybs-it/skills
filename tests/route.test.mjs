@@ -785,3 +785,13 @@ test('the template comments are still hidden, so a fresh plan counts no scenario
   const tpl = readFileSync(join(SKILLS_SRC, 'dybs-test-plan/template.md'), 'utf8');
   assert.equal(scenarios(tpl).total, 0);
 });
+
+test('a fence marker inside a comment opens nothing; a comment marker inside a fence is code', async () => {
+  const { visible } = await import('../skills/dybs-task/scripts/dybs-route.mjs');
+  const fenceInComment = ['<!-- an example:', '```', '-->', 'kept', '```js', 'code', '```', 'after'].join('\n');
+  assert.deepEqual(visible(fenceInComment).split('\n').filter(Boolean), ['kept', 'after']);
+  const commentInFence = ['```', '<!--', '```', 'kept'].join('\n');
+  assert.deepEqual(visible(commentInFence).split('\n').filter(Boolean), ['kept']);
+  const p = plan({ scenarios: 1 }).replace('## Risks', '<!-- e.g.\n```\n-->\n\n## Risks') + '\n```\nexample\n```\n';
+  assert.equal(scenarios(p).total, 1);
+});
