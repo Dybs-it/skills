@@ -757,3 +757,41 @@ test("a plan has a place for the human's open questions, and a decided change to
   const b = readFileSync(join(SKILLS_SRC, 'dybs-build/SKILL.md'), 'utf8').replace(/\s+/g, ' ');
   assert.match(b, /a human decision that changes behaviour an existing test asserts: change that assertion to the decided behaviour, name the decision in the test and in the plan/);
 });
+
+// --- Comments are read as Markdown reads them (gap 16) ---
+
+test('a comment marker inside a code span or a sentence hides nothing', async () => {
+  const { visible } = await import('../skills/dybs-task/scripts/dybs-route.mjs');
+  const p = plan({ scenarios: 2 })
+    .replace('## Risks', 'A decision holding `<!--` must not hide what follows.\n\n## Risks')
+    + '\nA later note on `-->` in a code span.\n';
+  assert.match(p, /`<!--`/);
+  assert.equal(scenarios(p).total, 2);
+  assert.equal(scenarios(p).planned, 2);
+  assert.match(visible('text <!-- not a comment --> more'), /not a comment/);
+});
+
+test('a real comment still hides its lines: one line, several, indented, never closed', async () => {
+  const { visible } = await import('../skills/dybs-task/scripts/dybs-route.mjs');
+  assert.equal(visible('<!-- one line -->\nkept').trim(), 'kept');
+  assert.equal(visible('a\n<!-- start\n- [ ] **V1** hidden\nend -->\nb').replace(/\n+/g, ' ').trim(), 'a b');
+  assert.equal(visible('   <!-- three spaces in -->\nkept').trim(), 'kept');
+  assert.equal(visible('kept\n<!-- never closed\n- [ ] **V1** hidden').trim(), 'kept');
+  const rv = ['## Spec', '', '- [ ] **P1** open, cites `<!--`', '- [ ] **P2** also open `-->`', ''].join('\n');
+  assert.equal(findings(rv).open, 2);
+});
+
+test('the template comments are still hidden, so a fresh plan counts no scenarios', () => {
+  const tpl = readFileSync(join(SKILLS_SRC, 'dybs-test-plan/template.md'), 'utf8');
+  assert.equal(scenarios(tpl).total, 0);
+});
+
+test('a fence marker inside a comment opens nothing; a comment marker inside a fence is code', async () => {
+  const { visible } = await import('../skills/dybs-task/scripts/dybs-route.mjs');
+  const fenceInComment = ['<!-- an example:', '```', '-->', 'kept', '```js', 'code', '```', 'after'].join('\n');
+  assert.deepEqual(visible(fenceInComment).split('\n').filter(Boolean), ['kept', 'after']);
+  const commentInFence = ['```', '<!--', '```', 'kept'].join('\n');
+  assert.deepEqual(visible(commentInFence).split('\n').filter(Boolean), ['kept']);
+  const p = plan({ scenarios: 1 }).replace('## Risks', '<!-- e.g.\n```\n-->\n\n## Risks') + '\n```\nexample\n```\n';
+  assert.equal(scenarios(p).total, 1);
+});

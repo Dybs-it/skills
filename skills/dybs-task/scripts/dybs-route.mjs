@@ -76,8 +76,45 @@ const TASK_NAME = /^[\p{L}\p{N}][\p{L}\p{N}._-]*$/u;
 const lf = (t) => String(t ?? '').replace(/\r\n?/g, '\n');
 
 // The plan as a reader sees it: no HTML comments, no fenced code.
-function visible(text) {
-  return lf(text).replace(/<!--[\s\S]*?-->/g, '').replace(/^(```|~~~)[\s\S]*?^\1[^\n]*$/gm, '');
+// As Markdown (and dybs-gate's visible()) reads it, in one pass so a fence
+// marker inside a comment opens nothing and a comment marker inside a fence
+// is code: a fence opens on a line of three or more backticks or tildes (up
+// to three spaces in) and closes on a bare line of at least as many of the
+// same; an HTML comment starts only where `<!--` begins a line (up to three
+// spaces in) and hides whole lines up to the one holding `-->`. A marker
+// inside a sentence or a code span (`<!--`) is text, so a plan or review that
+// mentions one keeps every section after it.
+export function visible(text) {
+  const out = [];
+  let fence = null;
+  let inComment = false;
+  for (const line of lf(text).split('\n')) {
+    if (inComment) {
+      if (line.includes('-->')) inComment = false;
+      out.push('');
+      continue;
+    }
+    const f = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+    if (fence) {
+      if (f && f[1][0] === fence.ch && f[1].length >= fence.len && f[2].trim() === '') fence = null;
+      out.push('');
+      continue;
+    }
+    // A backtick fence's info string may not contain a backtick.
+    if (f && !(f[1][0] === '`' && f[2].includes('`'))) {
+      fence = { ch: f[1][0], len: f[1].length };
+      out.push('');
+      continue;
+    }
+    const c = line.match(/^ {0,3}<!--/);
+    if (c) {
+      if (!line.slice(c[0].length).includes('-->')) inComment = true;
+      out.push('');
+      continue;
+    }
+    out.push(line);
+  }
+  return out.join('\n');
 }
 
 export function frontmatter(text) {
