@@ -76,8 +76,30 @@ const TASK_NAME = /^[\p{L}\p{N}][\p{L}\p{N}._-]*$/u;
 const lf = (t) => String(t ?? '').replace(/\r\n?/g, '\n');
 
 // The plan as a reader sees it: no HTML comments, no fenced code.
-function visible(text) {
-  return lf(text).replace(/<!--[\s\S]*?-->/g, '').replace(/^(```|~~~)[\s\S]*?^\1[^\n]*$/gm, '');
+// As Markdown (and dybs-gate's visible()) reads it: an HTML comment starts
+// only where `<!--` begins a line (up to three spaces in) and hides whole
+// lines up to the one holding `-->`. A marker inside a sentence or a code
+// span (`<!--`) is text, so a plan or review that mentions one keeps every
+// section after it.
+export function visible(text) {
+  const noFences = lf(text).replace(/^(```|~~~)[\s\S]*?^\1[^\n]*$/gm, '');
+  const out = [];
+  let inComment = false;
+  for (const line of noFences.split('\n')) {
+    if (inComment) {
+      if (line.includes('-->')) inComment = false;
+      out.push('');
+      continue;
+    }
+    const m = /^ {0,3}<!--/.exec(line);
+    if (m) {
+      if (!line.slice(m[0].length).includes('-->')) inComment = true;
+      out.push('');
+      continue;
+    }
+    out.push(line);
+  }
+  return out.join('\n');
 }
 
 export function frontmatter(text) {
