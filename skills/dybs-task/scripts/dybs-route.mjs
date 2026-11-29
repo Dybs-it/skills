@@ -287,7 +287,9 @@ export function scenarios(planText) {
     if (st === 'stuck') out.stuck += 1;
     // A test that existed before the plan and was never seen failing
     // (dybs-test-plan, "When the code is already built"): dybs-tests proves it.
-    if (st === 'existing') out.existing += 1;
+    // A P3 is taken only when asked, so an unproven P3 does not hold the task.
+    if (st === 'existing' && prio >= 0 && (r[prio] || '').toUpperCase() === 'P3') out.optional += 1;
+    else if (st === 'existing') out.existing += 1;
   }
   return out;
 }

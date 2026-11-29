@@ -737,3 +737,15 @@ test('max-rounds never lowers the cap and never passes the limit', () => {
   assert.equal(findings(review({ round: 1 }).replace('round: 1', 'round: 1\nmax-rounds: 99')).maxRounds, 6);
   assert.equal(findings(review({ round: 1 }).replace('round: 1', 'round: 1\nmax-rounds: lots')).maxRounds, 3);
 });
+
+test('an existing P3 is optional: it does not hold the task once the rest is proven', () => {
+  const p3 = plan({ scenarios: 2 }).replace('| t-UNIT-1 | P1 |', '| t-UNIT-1 | P3 |').replace('| planned |', '| existing |').replace('| planned |', '| proven |');
+  assert.equal(scenarios(p3).existing, 0);
+  assert.equal(scenarios(p3).optional, 1);
+  assert.equal(step({ task: task({ status: 'review' }), testPlan: p3 }), 'review');
+});
+
+test('dybs-tests marks an existing review stale when it changed a test', () => {
+  const t = readFileSync(join(SKILLS_SRC, 'dybs-tests/SKILL.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(t, /A test you changed is new evidence: when the task already has a `review\.md`, set `status: stale`/);
+});
