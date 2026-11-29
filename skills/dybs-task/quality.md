@@ -105,7 +105,17 @@ documented`), or delete the `(needs human: ...)` part to send it back to
 `P` spec, `C` context, `X` security, `V` verification. After a review with open findings
 the task goes back to `dybs-build`; a build that changes code sets
 `status: stale` in `review.md`, and the change is reviewed again, at most
-three times before it goes to the human.
+three times before it goes to the human. When the human sends findings
+back to build after that, they allow one more round with `max-rounds: 4`
+in `review.md`'s frontmatter (at most 6). Only the human sets it, never
+an agent on its own.
+
+A decision is not a step, so no `log` saves the board after it. Whoever
+writes a human's decision into a task's files (a finding ticked or sent
+back, a waiver, a lane or complexity they set) runs
+`node '<skills>/dybs-task/scripts/dybs-route.mjs' status 'dybs/work' --save`
+right after, so the Dybs app's board shows it. A human who edits the files
+by hand can run it too, or press Save the board in the app.
 
 ## Test plan layout
 
@@ -125,7 +135,13 @@ without `dybs-test-plan` installed:
   Covers | Test | Status`. `Id` is `<task>-<LEVEL>-NN`, `Covers` names the
   `AC#`/`R#`, `Test` is the `path:line` that proves it, and `Status` is
   `planned`, then `green` (written first, now passing), `proven` (seen
-  failing with the behaviour broken) or `stuck` (see dybs-tests).
+  failing with the behaviour broken) or `stuck` (see dybs-tests). In a
+  plan written after the build, a test that already existed and passes is
+  `existing` until `dybs-tests` proves it; the router sends it there before
+  the review, and the gate does not count it as evidence.
+- **Open questions:** what only the human can answer, one per line, with
+  the scenario or risk it holds and your recommended answer. A scenario
+  waiting on one says `(needs human: Q1)`. Empty when there is nothing.
 
 ## Risk
 

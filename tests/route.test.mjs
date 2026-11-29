@@ -259,7 +259,7 @@ test('with the project at hand, large files send a two-file task the full lane',
 });
 
 test('findings are counted from checklist items: open, fixed, and questions for the human', () => {
-  assert.deepEqual(findings(review({ open: 2, fixed: 3, human: 1, round: 2 })), { total: 6, fixed: 3, open: 2, human: 1, stale: false, round: 2 });
+  assert.deepEqual(findings(review({ open: 2, fixed: 3, human: 1, round: 2 })), { total: 6, fixed: 3, open: 2, human: 1, stale: false, round: 2, maxRounds: 3 });
   assert.equal(findings(review({ status: 'stale' })).stale, true);
   assert.equal(findings('- [ ] **V1** {{what}}').total, 0);
   assert.equal(findings('<!--\n- [ ] **V1** hidden\n-->').total, 0);
@@ -650,4 +650,110 @@ test('next reads the pull request policy from working.md, and works without the 
   mkdirSync(join(root, 'dybs/context'), { recursive: true });
   writeFileSync(join(root, 'dybs/context/working.md'), '---\ndoc: working\npull-requests: None\n---\n\n# How we work\n');
   assert.equal(JSON.parse(run('next', dir, '--json').stdout).reason, 'merge');
+});
+
+test('a full-lane task merged without its plan, review or gate is closed by running them, never by skipping', () => {
+  const read = (p) => readFileSync(join(SKILLS_SRC, p), 'utf8').replace(/\s+/g, ' ');
+  const done = read('dybs-done/SKILL.md');
+  assert.match(done, /A full-lane task merged without its test plan, review or gate is the same case/);
+  assert.match(done, /The task is done only when its gate holds for what was merged\./);
+  const plan = read('dybs-test-plan/SKILL.md');
+  assert.match(plan, /## When the code is already built/);
+  assert.match(plan, /Status `existing`, only after you ran the test and saw it pass\. Never from reading it alone\./);
+  assert.match(plan, /A scenario no test proves stays `planned`\. Do not write the test here/);
+  assert.match(plan, /and to `dybs-tests` for what is `existing`/);
+  assert.match(read('dybs-tests/SKILL.md'), /A scenario with Status `existing`/);
+});
+
+test('a human decision written into a task saves the board, though no step logs it', () => {
+  for (const s of QUALITY) {
+    const q = readFileSync(join(SKILLS_SRC, s, 'quality.md'), 'utf8').replace(/\s+/g, ' ');
+    assert.match(q, /A decision is not a step, so no `log` saves the board after it\./, s);
+    assert.match(q, /status 'dybs\/work' --save` right after/, s);
+  }
+});
+
+test('dybs-build marks a covered risk mitigated and takes up a task already in review', () => {
+  const b = readFileSync(join(SKILLS_SRC, 'dybs-build/SKILL.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(b, /set that risk's Status to `mitigated`: the gate counts every risk still `open`/);
+  assert.match(b, /If it says `review` \(a fix round after a review, or a plan written after the build\), set it to `building` too/);
+});
+
+// --- A plan written after the build (decision 0016): existing tests are proven by the router's order ---
+
+test('a plan written after the build: existing tests go to dybs-tests before the review', () => {
+  const retro = plan({ scenarios: 2 }).replaceAll('| planned |', '| existing |');
+  assert.equal(step({ task: task({ status: 'review' }), testPlan: retro }), 'tests');
+  assert.equal(next({ task: task({ status: 'review' }), testPlan: retro }).skill, 'dybs-tests');
+  // Proven: on to the review as usual.
+  assert.equal(step({ task: task({ status: 'review' }), testPlan: retro.replaceAll('| existing |', '| proven |') }), 'review');
+});
+
+test('planned work is built first, then the existing tests are proven', () => {
+  const mixed = plan({ scenarios: 2 }).replace('| planned |', '| existing |');
+  assert.equal(step({ task: task({ status: 'review' }), testPlan: mixed }), 'build');
+  assert.equal(step({ task: task({ status: 'review' }), testPlan: mixed.replaceAll('| planned |', '| green |') }), 'tests');
+});
+
+test('dybs-tests that keeps leaving existing tests unproven stops for the human', () => {
+  const retro = plan({ scenarios: 2 }).replaceAll('| planned |', '| existing |');
+  const twice = ['- 2026-11-29T10:00Z | tests | done', '- 2026-11-29T10:10Z | tests | done'].join('\n');
+  assert.equal(step({ task: task({ status: 'review' }), testPlan: retro, log: twice }), 'stop:no-progress');
+});
+
+test('an existing test is not evidence for the gate until it is proven', () => {
+  const retro = ['## Acceptance criteria', '', '- **AC1** (P0, R1): given a, when b, then c', '', '## Scenarios', '',
+    '| Id | Priority | Level | Seam | Given / when / then | Covers | Test | Status |', '|---|---|---|---|---|---|---|---|',
+    '| t-UNIT-1 | P1 | unit | x | g | AC1 | `tests/a.test.js:1` | existing |', ''].join('\n');
+  assert.match(gateTables(retro), /\| AC1 \| P0 \| NONE \|/);
+  assert.match(gateTables(retro.replace('| existing |', '| proven |')), /\| AC1 \| P0 \| FULL \| tests\/a\.test\.js:1 \|/);
+});
+
+test("dybs-tests rebuilds when a test runs built output, and keeps the plan's test locations current", () => {
+  const t = readFileSync(join(SKILLS_SRC, 'dybs-tests/SKILL.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(t, /rebuild after breaking the code, or the test stays green for the wrong reason/);
+  assert.match(t, /bring every `path:line` in the Test column up to date: the gate reads them as evidence/);
+});
+
+test("a later review round checks each closed finding by reverting its fix in a throwaway copy", () => {
+  const r = readFileSync(join(SKILLS_SRC, 'dybs-review/SKILL.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(r, /in a throwaway copy of the tree \(never the working tree\), revert that one fix and run the test the finding names\. It must fail/);
+});
+
+test('after the round cap, the human can allow more rounds for one task with max-rounds', () => {
+  const capped = review({ open: 2, round: 3 });
+  assert.equal(step({ task: task({ status: 'review' }), review: capped }), 'stop:review-rounds');
+  assert.match(next({ task: task({ status: 'review' }), review: capped }).detail, /set max-rounds in review\.md's frontmatter/);
+  const raised = capped.replace('round: 3', 'round: 3\nmax-rounds: 4');
+  assert.equal(step({ task: task({ status: 'review' }), review: raised }), 'build');
+  // The fixes make the review stale: the fourth round runs, a fifth does not.
+  assert.equal(step({ task: task({ status: 'review' }), review: raised.replace('status: current', 'status: stale') }), 'review');
+  const round4 = raised.replace('round: 3', 'round: 4');
+  assert.equal(step({ task: task({ status: 'review' }), review: round4 }), 'stop:review-rounds');
+});
+
+test('max-rounds never lowers the cap and never passes the limit', () => {
+  assert.equal(findings(review({ round: 1 }).replace('round: 1', 'round: 1\nmax-rounds: 2')).maxRounds, 3);
+  assert.equal(findings(review({ round: 1 }).replace('round: 1', 'round: 1\nmax-rounds: 99')).maxRounds, 6);
+  assert.equal(findings(review({ round: 1 }).replace('round: 1', 'round: 1\nmax-rounds: lots')).maxRounds, 3);
+});
+
+test('an existing P3 is optional: it does not hold the task once the rest is proven', () => {
+  const p3 = plan({ scenarios: 2 }).replace('| t-UNIT-1 | P1 |', '| t-UNIT-1 | P3 |').replace('| planned |', '| existing |').replace('| planned |', '| proven |');
+  assert.equal(scenarios(p3).existing, 0);
+  assert.equal(scenarios(p3).optional, 1);
+  assert.equal(step({ task: task({ status: 'review' }), testPlan: p3 }), 'review');
+});
+
+test('dybs-tests marks an existing review stale when it changed a test', () => {
+  const t = readFileSync(join(SKILLS_SRC, 'dybs-tests/SKILL.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(t, /A test you changed is new evidence: when the task already has a `review\.md`, set `status: stale`/);
+});
+
+test("a plan has a place for the human's open questions, and a decided change to an asserted behaviour is never quiet", () => {
+  const q = readFileSync(join(SKILLS_SRC, 'dybs-test-plan/quality.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(q, /\*\*Open questions:\*\* what only the human can answer/);
+  assert.match(readFileSync(join(SKILLS_SRC, 'dybs-test-plan/template.md'), 'utf8'), /^## Open questions$/m);
+  const b = readFileSync(join(SKILLS_SRC, 'dybs-build/SKILL.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(b, /a human decision that changes behaviour an existing test asserts: change that assertion to the decided behaviour, name the decision in the test and in the plan/);
 });

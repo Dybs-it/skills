@@ -1644,6 +1644,31 @@ test('dybs-pr compares the gate commit as a full id', () => {
 
 // --- Run log (dybs-route.mjs) ---
 
+test('each board row carries the gate as its script decides it now (decision 0016)', async () => {
+  const { board } = await import('../skills/dybs-task/scripts/dybs-route.mjs');
+  const { repo } = committedGate(gate({ items: [full('a', 'P0'), ['b', 'P1', 'NONE', '', 'no']] }));
+  let row = board(join(repo, 'dybs/work')).find((r) => r.task === 't');
+  assert.equal(row.gate.computed, true);
+  assert.equal(row.gate.stale, null);
+  assert.ok(['PASS', 'CONCERNS', 'FAIL'].includes(row.gate.decision), row.gate.decision);
+  assert.deepEqual([row.gate.stats.p0, row.gate.stats.p1], [100, 0]);
+  assert.ok(Array.isArray(row.gate.fail) && Array.isArray(row.gate.concerns));
+  // Changed evidence: the script says STALE and gives no decision, whatever gate.md says.
+  writeFileSync(join(repo, 'tests/a.test.js'), 'changed\n');
+  row = board(join(repo, 'dybs/work')).find((r) => r.task === 't');
+  assert.equal(row.gate.decision, null);
+  assert.match(row.gate.stale, /uncommitted changes/);
+  rmSync(repo, { recursive: true });
+});
+
+test('a task without gate.md has no gate on its board row', async () => {
+  const { board } = await import('../skills/dybs-task/scripts/dybs-route.mjs');
+  const { repo, gatePath } = committedGate(gate({ items: [full('a', 'P0')] }));
+  rmSync(gatePath);
+  assert.equal(board(join(repo, 'dybs/work')).find((r) => r.task === 't').gate, null);
+  rmSync(repo, { recursive: true });
+});
+
 test('the saved board is an output like the log: uncommitted or committed, it never makes the gate stale', () => {
   const { repo, gatePath: file } = committedGate(gate({ items: [full('a', 'P0')] }));
   const cli = join(ROOT, 'skills/dybs-gate/scripts/dybs-gate.mjs');

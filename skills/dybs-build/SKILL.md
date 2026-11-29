@@ -24,7 +24,9 @@ the plan's Test and Status columns, and the checkboxes in `review.md`.
 1. Set `status: building` in `task.md` before you change any code. If it
    already says `building`, an earlier session stopped part-way: read
    `git status` and `git diff` first, keep what is there, and go on from it.
-   Never start over.
+   Never start over. If it says `review` (a fix round after a review, or a
+   plan written after the build), set it to `building` too: "Finish" sets
+   it back.
 2. Use the test framework, folders, names and helpers the project already
    has. Add no framework and no new style.
 3. Use the glossary's terms in names when `dybs/context/domain.md` exists.
@@ -55,11 +57,17 @@ the plan's Test and Status columns, and the checkboxes in `review.md`.
 4. Run the test command for the affected area. Everything passes.
 5. Record it: the scenario's Test (`path:line`) and Status `green` in the
    plan; or tick the finding in `review.md` (`- [x]`) and add the test or
-   the change that closes it.
+   the change that closes it. When the plan names this scenario as a
+   risk's mitigation and the risk is now covered, set that risk's Status to
+   `mitigated`: the gate counts every risk still `open` (6 to 8 gives
+   CONCERNS, 9 gives FAIL).
 
 Do not write all tests first and then all code: each slice teaches the next.
 Never skip, delete or weaken a test to get green, and never change an
-assertion to match what the code happens to do.
+assertion to match what the code happens to do. The one exception is a
+human decision that changes behaviour an existing test asserts: change
+that assertion to the decided behaviour, name the decision in the test and
+in the plan, and list it in the check-in. Never quietly.
 
 ## Review findings you do not fix
 

@@ -50,8 +50,19 @@ For each scenario on code that already works:
    return the old value, drop the guard), run the test, and see it fail.
    Restore the code exactly and see it pass. Never commit the broken code.
 3. If the test stays green with the code broken, it proves nothing: fix the
-   test, or record why it cannot be proven.
-4. Fill in Test and set Status to `proven`.
+   test, or record why it cannot be proven. A test you changed is new
+   evidence: when the task already has a `review.md`, set `status: stale`
+   in its frontmatter, so the fixed test is reviewed before the gate. A test that runs built output
+   (an end-to-end test of a packaged or bundled app) does not see a change
+   to the source: rebuild after breaking the code, or the test stays green
+   for the wrong reason. Rebuild again after restoring it.
+4. Fill in Test and set Status to `proven`. When tests moved since the plan
+   was written (a file changed, lines shifted), bring every `path:line` in
+   the Test column up to date: the gate reads them as evidence.
+
+A scenario with Status `existing` (a plan written after the build) already
+has its test: start at step 2 and prove it. The router sends the task here
+until none is left `existing`.
 
 ## When a test fails and should not
 

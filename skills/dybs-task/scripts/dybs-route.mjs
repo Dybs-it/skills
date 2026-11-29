@@ -40,6 +40,8 @@ export const FAST = { files: 2, lines: 600, criteria: 3 };
 export const MAX_STUCK = 2;
 // Reviews of one task before open findings go to the human.
 export const MAX_ROUNDS = 3;
+// The most a human can raise it to for one task (`max-rounds` in review.md).
+export const MAX_ROUNDS_LIMIT = 6;
 // Builds of one task that report done before the loop stops asking for more.
 export const MAX_BUILDS = 5;
 export const EVENTS = ['start', 'done', 'stuck', 'escalate'];
@@ -261,7 +263,12 @@ export function findings(reviewText) {
   const open = items.filter((m) => m[1] === ' ');
   const human = open.filter((m) => /\(needs human\b/i.test(m[2])).length;
   const round = Number.isInteger(Number(fm.round)) && Number(fm.round) > 0 ? Number(fm.round) : 1;
-  return { total: items.length, fixed: items.length - open.length, open: open.length - human, human, stale: (fm.status || '').toLowerCase() === 'stale', round };
+  // Only the human raises the cap for one task (`max-rounds: 5` in
+  // review.md), after they sent findings back once the cap was reached.
+  // Never lower than the default, never more than MAX_ROUNDS_LIMIT.
+  const asked = Number(fm['max-rounds']);
+  const maxRounds = Number.isInteger(asked) && asked > MAX_ROUNDS ? Math.min(asked, MAX_ROUNDS_LIMIT) : MAX_ROUNDS;
+  return { total: items.length, fixed: items.length - open.length, open: open.length - human, human, stale: (fm.status || '').toLowerCase() === 'stale', round, maxRounds };
 }
 
 // The scenarios of a test plan per status.
@@ -269,7 +276,7 @@ export function scenarios(planText) {
   const scen = section(planText, 'Scenarios');
   const col = column(scen, 'Status');
   const prio = column(scen, 'Priority');
-  const out = { total: 0, planned: 0, stuck: 0, optional: 0 };
+  const out = { total: 0, planned: 0, stuck: 0, optional: 0, existing: 0 };
   if (col < 0) return out;
   for (const r of rows(scen)) {
     const st = (r[col] || '').toLowerCase();
@@ -278,6 +285,11 @@ export function scenarios(planText) {
     if (st === 'planned' && prio >= 0 && (r[prio] || '').toUpperCase() === 'P3') out.optional += 1;
     else if (st === 'planned') out.planned += 1;
     if (st === 'stuck') out.stuck += 1;
+    // A test that existed before the plan and was never seen failing
+    // (dybs-test-plan, "When the code is already built"): dybs-tests proves it.
+    // A P3 is taken only when asked, so an unproven P3 does not hold the task.
+    if (st === 'existing' && prio >= 0 && (r[prio] || '').toUpperCase() === 'P3') out.optional += 1;
+    else if (st === 'existing') out.existing += 1;
   }
   return out;
 }
@@ -371,14 +383,33 @@ export function gateDecision(gateText) {
 // decision (stale evidence, a format problem). undefined when it cannot be
 // asked, and the text of gate.md has to do.
 export function askGate(dir) {
+  const info = askGateInfo(dir);
+  return info === undefined ? undefined : info.decision;
+}
+
+// The gate script's whole answer, for the board (decision 0016): the
+// decision, why it is stale, the coverage and the reasons it gave. null
+// fields when it gave none; undefined when the script cannot be asked.
+export function askGateInfo(dir) {
   const script = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..', 'dybs-gate', 'scripts', 'dybs-gate.mjs');
   if (!existsSync(script)) return undefined;
   const r = spawnSync(process.execPath, [script, join(dir, 'gate.md'), '--json'], { encoding: 'utf8', cwd: projectRoot(dir) || dir });
   if (r.error) return undefined;
-  try {
-    const d = JSON.parse(r.stdout).decision;
-    return ['PASS', 'CONCERNS', 'WAIVED', 'FAIL'].includes(d) ? d : null;
-  } catch { return null; }
+  const none = { decision: null, stale: null, stats: null, fail: [], concerns: [], problems: [] };
+  let j;
+  try { j = JSON.parse(r.stdout); } catch { return none; }
+  if (!j || typeof j !== 'object') return none;
+  const lines = (list) => (Array.isArray(list) ? list.filter((x) => typeof x === 'string').slice(0, 20).map(oneLine) : []);
+  const pctOf = (n) => (Number.isFinite(n) ? n : null);
+  const st = j.stats && typeof j.stats === 'object' ? j.stats : null;
+  return {
+    decision: ['PASS', 'CONCERNS', 'WAIVED', 'FAIL'].includes(j.decision) ? j.decision : null,
+    stale: typeof j.stale === 'string' ? oneLine(j.stale) : null,
+    stats: st ? { p0: pctOf(st.p0), p1: pctOf(st.p1), overall: pctOf(st.overall), items: pctOf(st.items) } : null,
+    fail: lines(j.fail),
+    concerns: lines(j.concerns),
+    problems: lines(j.problems),
+  };
 }
 
 export function parseLog(logText) {
@@ -443,12 +474,15 @@ export function next(files, { root = null } = {}) {
     if (builds >= MAX_BUILDS) return stop('no-progress', `build reported done ${builds} times and the task is still not ready for review. Look at its last check-in.`);
     return guarded('build');
   }
+  // Tests that existed before the plan are proven before anyone reviews on
+  // them: a test never seen failing proves nothing (decision 0016).
+  if (sc.existing > 0) return once('tests', 'scenarios are still `existing`, never seen failing');
   if (!rv || rv.stale) {
-    if (rv && rv.round >= MAX_ROUNDS) return stop('review-rounds', `Reviewed ${rv.round} times and the code still changed afterwards. Look at review.md.`);
+    if (rv && rv.round >= rv.maxRounds) return stop('review-rounds', `Reviewed ${rv.round} times and the code still changed afterwards. Look at review.md; to allow one more round, set max-rounds in its frontmatter.`);
     return guarded('review');
   }
   if (rv.open > 0) {
-    if (rv.round >= MAX_ROUNDS) return stop('review-rounds', `${rv.open} findings are still open after ${rv.round} reviews.`);
+    if (rv.round >= rv.maxRounds) return stop('review-rounds', `${rv.open} findings are still open after ${rv.round} reviews. To send them back to build for one more round, set max-rounds in review.md's frontmatter.`);
     return guarded('build');
   }
   if (rv.human > 0) return stop('findings', `${rv.human} review findings need your decision. They are marked (needs human) in review.md.`);
@@ -464,9 +498,14 @@ export function next(files, { root = null } = {}) {
   return stop('merge', 'The PR text is ready. Open and merge the PR, then run dybs-done to close the task.');
 }
 
-export function nextForTask(dir) {
+// `gateInfo` is askGateInfo's answer when the caller already asked it (the
+// board asks once per task), so the gate script runs once.
+export function nextForTask(dir, { gateInfo } = {}) {
   const files = { task: read(dir, 'task.md'), testPlan: read(dir, 'test-plan.md'), review: read(dir, 'review.md'), gate: read(dir, 'gate.md'), pr: read(dir, 'pr.md'), log: read(dir, 'log.md') };
-  if (files.gate !== null) files.gateDecision = askGate(dir);
+  if (files.gate !== null) {
+    const info = gateInfo === undefined ? askGateInfo(dir) : gateInfo;
+    files.gateDecision = info === undefined ? undefined : info.decision;
+  }
   files.pullRequests = working(dir)['pull-requests'] || null;
   return next(files, { root: projectRoot(dir) });
 }
@@ -502,7 +541,10 @@ export function board(workDir) {
     const dir = join(workDir, e.name);
     const task = read(dir, 'task.md');
     const info = task === null ? null : taskInfo(task, { root: projectRoot(dir) });
-    const n = nextForTask(dir);
+    // The gate as its script decides it now, not as gate.md last said it.
+    const hasGate = read(dir, 'gate.md') !== null;
+    const gateInfo = hasGate ? askGateInfo(dir) : undefined;
+    const n = nextForTask(dir, { gateInfo });
     const complexity = scoreTask(dir).complexity;
     const fm = task === null ? {} : frontmatter(task);
     out.push({
@@ -514,6 +556,11 @@ export function board(workDir) {
       complexity,
       next: n.kind === 'run' ? n.step : n.kind === 'stop' ? `you: ${n.reason}` : 'done',
       step: n.kind === 'run' ? { ...n, ...route(n.step, complexity, { escalate: n.escalate }) } : n,
+      // null: no gate.md yet. `computed: false`: the gate script is not
+      // installed, so nothing here is its answer.
+      gate: !hasGate ? null : gateInfo === undefined
+        ? { computed: false, decision: null, stale: null, stats: null, fail: [], concerns: [], problems: [] }
+        : { computed: true, ...gateInfo },
     });
   }
   return out.sort((a, b) => a.task.localeCompare(b.task));
