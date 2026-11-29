@@ -224,6 +224,9 @@ waits on from you (decision 0015).
 Each board row also carries the gate as its script decides it now:
 decision, stale reason, P0, P1 and overall coverage (decision 0016).
 
+`dybs-idea` writes its grilling rounds to `dybs/.round.json` too, and a
+decision recorded in a task's files saves the board (decision 0017).
+
 `update` finds Dybs skills in every `.<agent>/skills/` folder (and your home
 folder with `--global`), follows the link a package manager makes for a
 whole skill folder, and only touches skills that are already installed. **It never overwrites your edits:** a file is replaced

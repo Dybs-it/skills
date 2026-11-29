@@ -663,3 +663,11 @@ test('a full-lane task merged without its plan, review or gate is closed by runn
   assert.match(plan, /A scenario no test proves stays `planned`\. Do not write the test here/);
   assert.match(plan, /An existing test was never seen failing, so it is `green`, not `proven`\./);
 });
+
+test('a human decision written into a task saves the board, though no step logs it', () => {
+  for (const s of QUALITY) {
+    const q = readFileSync(join(SKILLS_SRC, s, 'quality.md'), 'utf8').replace(/\s+/g, ' ');
+    assert.match(q, /A decision is not a step, so no `log` saves the board after it\./, s);
+    assert.match(q, /status 'dybs\/work' --save` right after/, s);
+  }
+});

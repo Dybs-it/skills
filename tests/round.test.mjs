@@ -259,3 +259,23 @@ test('discovery and the kickoff write their rounds to the round file too', () =>
   assert.match(flat('dybs-discover/SKILL.md'), /Every round of questions, in every stage, also goes to `dybs\/\.round\.json` as `interview\.md` says under \*\*Ask in rounds\*\*, with `stage: Discovery` and `doc:` the stage's doc \(`map`, `sketch` or `decide`\)/);
   assert.match(flat('dybs-start/SKILL.md'), /This round goes to `dybs\/\.round\.json` too, as `interview\.md` says under \*\*Ask in rounds\*\*, with `stage: Kickoff` and `doc: project`/);
 });
+
+test('an idea grilling round (dybs-idea) is the same version 1 round, and its example passes', () => {
+  const text = readFileSync(join(ROOT, 'skills/dybs-idea/SKILL.md'), 'utf8');
+  const m = text.match(/\*\*The round file\.\*\*[\s\S]*?```json\n([\s\S]*?)```/);
+  assert.ok(m, 'dybs-idea shows its round file');
+  const example = JSON.parse(m[1]);
+  assert.equal(example.stage, 'Idea');
+  assert.deepEqual(validateRound(example), []);
+  const dir = project(example);
+  const r = run([dir, '--json']);
+  assert.ok(!r.stdout.includes('.round.json:'), r.stdout.slice(0, 400));
+  rmSync(dir, { recursive: true });
+});
+
+test('dybs-idea asks in the same answer forms and writes no round when nothing is asked', () => {
+  const text = readFileSync(join(ROOT, 'skills/dybs-idea/SKILL.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(text, /`Q1: accept`, `Q2: <answer>`, `unclear Q3`, `ask Q4: <who>: <what to ask>`/);
+  assert.match(text, /Answers to round <id> \(from Dybs\):/);
+  assert.match(text, /With `checkins: none` no round is asked, so none is written\./);
+});

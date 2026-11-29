@@ -107,6 +107,13 @@ the task goes back to `dybs-build`; a build that changes code sets
 `status: stale` in `review.md`, and the change is reviewed again, at most
 three times before it goes to the human.
 
+A decision is not a step, so no `log` saves the board after it. Whoever
+writes a human's decision into a task's files (a finding ticked or sent
+back, a waiver, a lane or complexity they set) runs
+`node '<skills>/dybs-task/scripts/dybs-route.mjs' status 'dybs/work' --save`
+right after, so the Dybs app's board shows it. A human who edits the files
+by hand can run it too, or press Save the board in the app.
+
 ## Test plan layout
 
 `test-plan.md` has frontmatter (`task`, `status: draft|accepted`, `updated`)

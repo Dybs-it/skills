@@ -59,6 +59,36 @@ Stop when another round would not change the advice. With `checkins: none`
 in `dybs/project.md`, ask nothing: write each question with your
 recommended answer, marked *(assumption)*.
 
+**The round file.** Before asking a round in the session, write it to
+`dybs/.round.json` as well, replacing the round before it, so the Dybs app
+can show it on screen; set its `status` to `answered` once you read the
+answers. The shape is the one the Getting Started rounds use (version 1,
+decision 0012), with `stage` `Idea` and `doc` the idea's slug:
+
+```json
+{
+  "version": 1,
+  "id": "idea-late-fees-1",
+  "stage": "Idea", "doc": "late-fees", "round": 1,
+  "title": "Late fees: round 1 of the grilling",
+  "asker": "Noor", "skeptic": { "name": "Bas", "remark": "Nobody asked for this." },
+  "questions": [
+    { "n": 1, "title": "The smallest version", "question": "What is the least that would show a late fee works?", "recommended": "Mention the fee in the second reminder, without charging it.", "why": "Charging money is out of scope; a mention tests the reaction first." }
+  ],
+  "status": "open",
+  "next": "round"
+}
+```
+
+`id` is `idea-<slug>-<round>`, new for every round. `next` is `round`
+while another round could change the advice, else `summary`. The answers
+come in the same forms as everywhere (`Q1: accept`, `Q2: <answer>`,
+`unclear Q3`, `ask Q4: <who>: <what to ask>`), also from the app as one
+message headed `Answers to round <id> (from Dybs):`; read it as if the
+human typed it. With `checkins: none` no round is asked, so none is
+written. When Node and the validator are there, run it and fix only what
+it reports under `.round.json`.
+
 Record every question and answer under **Grilling** in the file, one line
 each. Edit in place; never rewrite the file from memory.
 
