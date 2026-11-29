@@ -671,3 +671,9 @@ test('a human decision written into a task saves the board, though no step logs 
     assert.match(q, /status 'dybs\/work' --save` right after/, s);
   }
 });
+
+test('dybs-build marks a covered risk mitigated and takes up a task already in review', () => {
+  const b = readFileSync(join(SKILLS_SRC, 'dybs-build/SKILL.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(b, /set that risk's Status to `mitigated`: the gate counts every risk still `open`/);
+  assert.match(b, /If it says `review` \(a fix round after a review, or a plan written after the build\), set it to `building` too/);
+});
