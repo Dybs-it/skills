@@ -653,7 +653,7 @@ function main(argv) {
   if (cmd === 'next') {
     const n = nextForTask(taskFolder(pos[0]));
     if (json) return console.log(JSON.stringify(n));
-    if (n.kind === 'run') return console.log(`Next: ${n.skill}${n.escalate ? ' (one model up: it gave up once)' : ''}`);
+    if (n.kind === 'run') return console.log(`Next: ${n.skill}${n.escalate ? ' (one tier up: it gave up once)' : ''}`);
     return console.log(n.kind === 'done' ? 'Done.' : `Yours (${n.reason}): ${n.detail}`);
   }
   if (cmd === 'status') {

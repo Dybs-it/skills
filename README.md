@@ -190,8 +190,9 @@ claude $(node .claude/skills/dybs-task/scripts/dybs-route.mjs route dybs/work/<t
 
 Small and medium tasks run on Sonnet; large ones plan, build and review on
 Opus; the gate and the PR text stay on Sonnet at low effort. A step that
-gets stuck names the next model up instead of trying again. You overrule
-the score with `complexity: L` in the plan's frontmatter. Every run appends
+gets stuck runs once more one tier up (the next stronger model), then goes
+to you. You overrule the score with `complexity: L` in the plan's
+frontmatter. Every run appends
 one line to `dybs/work/<task>/log.md`: step, complexity, the routed model
 and the model it really ran on. The table is a first guess from one small
 measured task (`tests/runs/`); see decision 0005.

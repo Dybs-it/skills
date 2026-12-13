@@ -138,7 +138,7 @@ test('without a test plan the task is routed as a middle case', () => {
   assert.equal(run('route', dir, 'test-plan', '--flags').stdout.trim(), '--model sonnet --effort medium');
 });
 
-test('escalating moves one model up and never past the strongest', () => {
+test('escalating moves one tier up and never past the strongest', () => {
   assert.deepEqual(route('tests', 'S', { escalate: true }), { model: 'opus', effort: 'high' });
   assert.deepEqual(route('tests', 'XL', { escalate: true }), { model: 'fable', effort: 'high' });
 });
@@ -326,7 +326,7 @@ test('the fix loop ends: findings still open after the last round go to the huma
   assert.equal(step({ task: task({ status: 'review' }), review: review({ fixed: 1, round: MAX_ROUNDS, status: 'stale' }) }), 'stop:review-rounds');
 });
 
-test('a step that gave up runs once more one model up, then goes to the human', () => {
+test('a step that gave up runs once more one tier up, then goes to the human', () => {
   const f = { task: task() };
   assert.deepEqual(next({ ...f, log: logMd(['build', 'stuck']) }), { kind: 'run', step: 'build', skill: 'dybs-build', escalate: true });
   assert.equal(step({ ...f, log: logMd(['build', 'stuck'], ['build', 'stuck']) }), 'stop:stuck');
@@ -794,4 +794,14 @@ test('a fence marker inside a comment opens nothing; a comment marker inside a f
   assert.deepEqual(visible(commentInFence).split('\n').filter(Boolean), ['kept']);
   const p = plan({ scenarios: 1 }).replace('## Risks', '<!-- e.g.\n```\n-->\n\n## Risks') + '\n```\nexample\n```\n';
   assert.equal(scenarios(p).total, 1);
+});
+
+test('next says a step that gave up runs one tier up, not one model up', () => {
+  const { dir } = project();
+  execFileSync('rm', [join(dir, 'test-plan.md')]);
+  writeFileSync(join(dir, 'task.md'), task());
+  writeFileSync(join(dir, 'log.md'), logMd(['build', 'stuck']));
+  const out = run('next', dir).stdout;
+  assert.match(out, /^Next: dybs-build \(one tier up: it gave up once\)/);
+  assert.doesNotMatch(out, /model up/);
 });
