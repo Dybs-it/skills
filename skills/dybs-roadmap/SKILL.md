@@ -37,8 +37,10 @@ parked, dropped or still `grilled` is not on the roadmap.
 List the ideas with `status: accepted`. For each, read from `dybs/work/`
 which tasks carry `idea: <slug>` in their frontmatter and their status; with
 `dybs-task` installed, `dybs-route.mjs status 'dybs/work'` prints the board.
-An idea whose tasks are all `done` is **delivered**: take it off the
-roadmap and say so. Never delete the idea file.
+An idea is **delivered** when every task of it that is not `stopped` is
+`done`: take it off the roadmap and say so, with how many tasks were
+stopped. An idea whose tasks are all `stopped` is not delivered: it stays.
+Never delete the idea file.
 
 ## 2. Propose the order
 
