@@ -589,3 +589,9 @@ test('dybs-ideas is a planning skill that asks nothing, quotes exactly and leave
   assert.deepEqual(heads(tpl), ['## Idea', '## Mentions', '## Grilling', '## Advice', '## Decision']);
   assert.deepEqual(heads(readFileSync(join(SKILLS_SRC, 'dybs-idea/template.md'), 'utf8')), ['## Idea', '## Grilling', '## Advice', '## Decision']);
 });
+
+test('dybs-roadmap: an idea is delivered when every task that is not stopped is done, never when all are stopped', () => {
+  const t = readFileSync(join(SKILLS_SRC, 'dybs-roadmap/SKILL.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(t, /every task of it that is not `stopped` is `done`/);
+  assert.match(t, /whose tasks are all `stopped` is not delivered/);
+});
