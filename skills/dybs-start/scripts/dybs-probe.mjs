@@ -19,6 +19,8 @@ const TEST_TOOLS = ['vitest', 'jest', 'mocha', 'ava', 'jasmine', 'cypress', '@pl
 const LINT_TOOLS = ['eslint', 'biome', '@biomejs/biome', 'prettier', 'ruff', 'rubocop', 'stylelint'];
 const UI_TOOLS = ['tailwindcss', '@mui/material', '@chakra-ui/react', '@radix-ui/themes', 'antd', 'bootstrap', 'storybook', '@storybook/react', 'styled-components', '@shadcn/ui'];
 const MANIFESTS = { 'package.json': 'JavaScript or TypeScript', 'pyproject.toml': 'Python', 'requirements.txt': 'Python', 'Cargo.toml': 'Rust', 'go.mod': 'Go', 'Gemfile': 'Ruby', 'composer.json': 'PHP', 'pom.xml': 'Java', 'build.gradle': 'Java or Kotlin', 'build.gradle.kts': 'Kotlin', 'Package.swift': 'Swift', 'pubspec.yaml': 'Dart' };
+// Files in which a repository tells its coding agents how to work.
+export const INSTRUCTION_FILES = ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.github/copilot-instructions.md'];
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', 'out', 'vendor', 'target', '.next', 'coverage', '.venv', 'venv']);
 
 // Whether a command is on PATH. Looked up, never run.
@@ -112,11 +114,18 @@ export function probe(rootArg = '.', env = process.env) {
 
   // Docs and agents
   const docs = files.filter((f) => /^(README|CONTRIBUTING|ARCHITECTURE|AGENTS|CLAUDE|SECURITY)(\.md)?$/i.test(f) || /^(docs\/)?(adr|adrs|decisions)\//i.test(f)).slice(0, 20);
+  // What this repository already tells its agents: the project's own
+  // instruction files, read by the doc skills before they ask anything.
+  const instructions = files.filter((f) => INSTRUCTION_FILES.includes(f));
   const agents = Object.entries(AGENTS).filter(([bin]) => onPath(bin, env)).map(([, name]) => name);
   const runtime = { herdr: onPath('herdr', env), tmux: onPath('tmux', env) };
   const dybs = { folder: existsSync(join(root, 'dybs')), project: existsSync(join(root, 'dybs/project.md')), working: existsSync(join(root, 'dybs/context/working.md')) };
 
-  return { root, kind: languages.length || files.some((f) => /\.(js|ts|py|rb|go|rs|java|php|swift|kt|cs)$/.test(f)) ? 'existing' : 'greenfield', git, gh, languages, testing, ci, design, docs, agents, runtime, node: process.version, dybs };
+  const kind = languages.length || files.some((f) => /\.(js|ts|py|rb|go|rs|java|php|swift|kt|cs)$/.test(f)) ? 'existing' : 'greenfield';
+  // A suggestion for dybs-start's first question, never the answer: code
+  // that already tells its agents how to work points to engineering mode.
+  const suggestedMode = kind === 'existing' && instructions.length ? 'engineering' : 'product';
+  return { root, kind, suggestedMode, git, gh, languages, testing, ci, design, docs, instructions, agents, runtime, node: process.version, dybs };
 }
 
 const yn = (b) => (b ? 'yes' : 'no');
@@ -143,9 +152,11 @@ export function report(p) {
   l.push(`- Style guide: ${list(p.design.styleGuide)}`);
   l.push('', '## Docs, agents and runtime');
   l.push(`- Docs: ${list(p.docs)}`);
+  l.push(`- Agent instructions in the repository: ${list(p.instructions)}`);
   l.push(`- Agents on this machine: ${list(p.agents)}`);
   l.push(`- Herdr: ${p.runtime.herdr ? 'installed' : 'not installed'}`);
   l.push(`- dybs/: ${p.dybs.folder ? `present${p.dybs.project ? '' : ', no project.md'}` : 'not set up'}`);
+  l.push('', `Suggested mode: ${p.suggestedMode} (${p.suggestedMode === 'engineering' ? 'code that already tells its agents how to work' : p.kind === 'existing' ? 'code, but no agent instructions to start from' : 'nothing to start from yet'}). A suggestion: the human chooses.`);
   l.push('', 'These are facts, each looked up just now. Ask about none of them; ask what the human wants.');
   return l.join('\n') + '\n';
 }
