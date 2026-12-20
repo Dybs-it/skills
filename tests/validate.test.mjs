@@ -3842,3 +3842,10 @@ test('engineering mode: project.md takes mode, and the docs it skips pass the sk
   // Without mode: product, the intake of before.
   assert.deepEqual(validateDoc('project', VALID_PROJECT).rules, []);
 });
+
+test('an unattended kickoff in engineering mode takes its route, not "skipping nothing"', () => {
+  const skill = readFileSync(join(ROOT, 'skills/dybs-start/SKILL.md'), 'utf8').replace(/\s+/g, ' ');
+  const unattended = skill.slice(skill.indexOf('No route given'), skill.indexOf('No mode given'));
+  assert.match(unattended, /In engineering mode, take its one route instead/);
+  assert.match(unattended, /quick depth and `checkins: none`, with its docs skipped/);
+});

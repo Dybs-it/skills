@@ -80,7 +80,9 @@ not open with the question above and do not wait:
   `needs-you` line in `dybs/log.md`. Never invent who the users are: with no
   answer and nothing in the repository, write that it is unknown.
 - No route given: quick start with `checkins: none`, skipping nothing
-  (thorough needs answers, and nobody is there to give them).
+  (thorough needs answers, and nobody is there to give them). In
+  engineering mode, take its one route instead (see **3. Route**): the same
+  quick depth and `checkins: none`, with its docs skipped.
 - No mode given: product mode. A mode given is taken as it is.
 - Go straight to **4. Set up** and **5. Status and route**, and say in the
   final report that the kickoff ran unattended.
