@@ -204,6 +204,7 @@ const BREAK = {
   'accepted-hash': (t) => t.replace('status: accepted', 'status: accepted\naccepted-hash: 000000000000'),
   'html': (t) => t + '\n<div>\nhidden\n</div>\n',
   'placeholder': (t) => t + '\nTODO\n',
+  'advice': (t) => t + '\n## Worth adding\n\n- **Frontend?** Only the service is described.\n- **Database design?** No tables yet.\n- **Where does it run?** Nothing on deploys.\n- **Backups?** Nothing on restores.\n',
   'waiting': (t) => t + '\n- **Waiting on Anna** (since 2026-11-18): May we keep salaries? Ask: does finance allow it?\n',
   ...BREAK_PROJECT,
 };
@@ -3848,4 +3849,68 @@ test('an unattended kickoff in engineering mode takes its route, not "skipping n
   const unattended = skill.slice(skill.indexOf('No route given'), skill.indexOf('No mode given'));
   assert.match(unattended, /In engineering mode, take its one route instead/);
   assert.match(unattended, /quick depth and `checkins: none`, with its docs skipped/);
+});
+
+// engmode-3-gap-advice: at most three tips on what a doc leaves out, never a score.
+test('Worth adding: up to three tips in the one form are valid, and reported', async () => {
+  const { parseAdvice } = await import('../skills/dybs-start/scripts/dybs-validate.mjs');
+  const three = VALID_PRD + '\n## Worth adding\n\n- **Frontend?** Only the service is described.\n- **Database design?** I see a Postgres\n  client, but no tables.\n- **Where does it run?** Nothing on deploys.\n';
+  const r = validateDoc('prd', three);
+  assert.deepEqual(r.rules, []);
+  assert.deepEqual(r.advice, [
+    { head: 'Frontend?', body: 'Only the service is described.' },
+    { head: 'Database design?', body: 'I see a Postgres client, but no tables.' },
+    { head: 'Where does it run?', body: 'Nothing on deploys.' },
+  ]);
+  assert.deepEqual(parseAdvice(VALID_PRD), { present: false, none: false, tips: [], malformed: [] });
+});
+
+test('Worth adding: "None." says the skill looked; it cannot sit beside a tip', async () => {
+  const { parseAdvice } = await import('../skills/dybs-start/scripts/dybs-validate.mjs');
+  const none = VALID_PRD + '\n## Worth adding\n\nNone.\n';
+  assert.deepEqual(validateDoc('prd', none).rules, []);
+  assert.equal(parseAdvice(none).none, true);
+  const both = VALID_PRD + '\n## Worth adding\n\nNone.\n\n- **Frontend?** Only the service.\n';
+  assert.deepEqual(validateDoc('prd', both).rules, ['advice']);
+});
+
+test('Worth adding: a score, a loose line or a tip without its bold head is refused', () => {
+  for (const bad of ['- **Coverage** 80% complete.', 'Consider the frontend.', '- Frontend? Only the service.']) {
+    const r = validateDoc('prd', VALID_PRD + `\n## Worth adding\n\n${bad}\n`);
+    assert.deepEqual(r.rules, ['advice'], bad);
+  }
+});
+
+test('Worth adding: the section ends at the next heading, and a fence or comment hides a tip', () => {
+  const after = VALID_PRD + '\n## Worth adding\n\n- **Frontend?** Only the service.\n\n## Notes\n\nPlain prose here, 80% sure.\n';
+  assert.deepEqual(validateDoc('prd', after).rules, []);
+  const hidden = VALID_PRD + '\n## Worth adding\n\n- **Frontend?** Only the service.\n\n```\n- **A** b\n- **C** d\n- **E** f\n```\n<!-- - **G** h -->\n';
+  const r = validateDoc('prd', hidden);
+  assert.deepEqual(r.advice.length, 1);
+});
+
+test('the doc skills that pre-fill name at most three gaps, never a score', () => {
+  for (const s of ['dybs-prd', 'dybs-architecture', 'dybs-working']) {
+    const t = readFileSync(new URL(`../skills/${s}/SKILL.md`, import.meta.url), 'utf8').replace(/\s+/g, ' ');
+    assert.match(t, /name at most three gaps that matter, as tips in a last `## Worth adding` section/, s);
+    assert.match(t, /never a score: no percentage/, s);
+    assert.match(t, /the section is the one line `None\.`/, s);
+    assert.match(t, /When the human answers a tip, write the answer into the doc where it belongs and take the tip out\./, s);
+  }
+});
+
+test('Worth adding: a reference definition after the tips, and a %20 in a link, are not refused (Codex review, PR 12)', () => {
+  const doc = VALID_PRD + '\n## Worth adding\n\n- **Where does it run?** See the [deploy guide](https://example.org/deploy%20guide).\n- **Backups?** See [restores].\n\n[restores]: https://example.org/restore%20docs\n';
+  const r = validateDoc('prd', doc);
+  assert.deepEqual(r.rules, []);
+  assert.equal(r.advice.length, 2);
+  assert.deepEqual(validateDoc('prd', VALID_PRD + '\n## Worth adding\n\n- **Coverage** [80%](https://example.org) done.\n').rules, ['advice']);
+});
+
+test('Worth adding: a second or empty section, and a mark out of 10, are refused; a % in code is not a score (field run 2026-12-20)', () => {
+  const second = VALID_PRD + '\n## Worth adding\n\n- **Frontend?** Only the service.\n\n## Notes\n\nx\n\n## Worth adding\n\n- **Coverage** 80% done.\n';
+  assert.deepEqual(validateDoc('prd', second).rules, ['advice']);
+  assert.deepEqual(validateDoc('prd', VALID_PRD + '\n## Worth adding\n').rules, ['advice']);
+  for (const bad of ['- **Docs** 7/10 complete.', '- **Docs** 7 out of 10.']) assert.deepEqual(validateDoc('prd', VALID_PRD + `\n## Worth adding\n\n${bad}\n`).rules, ['advice'], bad);
+  assert.deepEqual(validateDoc('prd', VALID_PRD + '\n## Worth adding\n\n- **Encoding** URLs use `%20` for a space.\n').rules, []);
 });

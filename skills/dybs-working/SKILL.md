@@ -34,6 +34,16 @@ each line taken from one with its origin naming the file,
 `*(assumption)*`. Where two files disagree, ask which one holds. Reading
 never changes them. This holds in both modes.
 
+**Worth adding.** Once the draft says what the files say, name at most three
+gaps that matter, as tips in a last `## Worth adding` section, one list item
+each: `- **<what is missing>** <why it helps, or a question>`. Name what is
+missing from what is there: the frontend when only a backend is described,
+the database design when a client is used but no tables are. A tip is
+advice, never a requirement to accept, and never a score: no percentage, no
+"80% done". Found nothing worth adding: the section is the one line `None.`
+When the human answers a tip, write the answer into the doc where it
+belongs and take the tip out.
+
 When `project.md` says `decides: team`, name the lead under **Pull
 requests**: the one person who accepts the docs for the team, from the
 kickoff answer. Ask when the log does not have it.
@@ -163,5 +173,6 @@ so do not assume the others are present.
 13. In project.md, `checkins`, when present, is `each-doc`, `end` or `none`. With `none`, every doc that is not skipped is quick (no `depth: thorough` that applies, nothing under `thorough:`): thorough needs answers.
 14. No raw HTML outside code: no HTML tag such as `<pre>`, `<div>` or `<details>` anywhere in the text as it renders, and nothing starting with `<?`, `<!` or `<![CDATA[`. It changes what renders in ways a reader of the source cannot see. HTML comments, autolinks (`<https://…>`), and link destinations and titles and reference definitions (`[docs](<details>)`, `[docs]: <details>`) are fine.
 15. No `{{...}}`, TODO or TBD in the text as it renders: HTML comments, link destinations and titles, and reference definitions do not count (a URL that holds TODO is fine). In a draft this is a warning; in an accepted doc it is an error.
-16. A question the human sent to someone else is written in the doc's open questions as one list item, exactly `- **Waiting on <who>** (since YYYY-MM-DD): <question> Ask: <what to ask>`, with a real date; any other line that starts `**Waiting on` is an error. A doc with such a line is not accepted: it stays a draft until the question is answered and the line removed. The agent's own *(assumption)* items do not block acceptance.
+16. Tips on what a doc leaves out go in an optional `## Worth adding` section: at most three list items, each exactly `- **<what is missing>** <why it helps, or a question>`, or the one line `None.` when nothing is worth adding. A tip is advice, never required to accept, and never a percentage or score: no `%` and no mark out of 10 or 100 where it renders. One such section per doc, and it is never empty.
+17. A question the human sent to someone else is written in the doc's open questions as one list item, exactly `- **Waiting on <who>** (since YYYY-MM-DD): <question> Ask: <what to ask>`, with a real date; any other line that starts `**Waiting on` is an error. A doc with such a line is not accepted: it stays a draft until the question is answered and the line removed. The agent's own *(assumption)* items do not block acceptance.
 <!-- rules:end -->
