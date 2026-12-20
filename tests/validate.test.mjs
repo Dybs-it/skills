@@ -3898,3 +3898,19 @@ test('the doc skills that pre-fill name at most three gaps, never a score', () =
     assert.match(t, /When the human answers a tip, write the answer into the doc where it belongs and take the tip out\./, s);
   }
 });
+
+test('Worth adding: a reference definition after the tips, and a %20 in a link, are not refused (Codex review, PR 12)', () => {
+  const doc = VALID_PRD + '\n## Worth adding\n\n- **Where does it run?** See the [deploy guide](https://example.org/deploy%20guide).\n- **Backups?** See [restores].\n\n[restores]: https://example.org/restore%20docs\n';
+  const r = validateDoc('prd', doc);
+  assert.deepEqual(r.rules, []);
+  assert.equal(r.advice.length, 2);
+  assert.deepEqual(validateDoc('prd', VALID_PRD + '\n## Worth adding\n\n- **Coverage** [80%](https://example.org) done.\n').rules, ['advice']);
+});
+
+test('Worth adding: a second or empty section, and a mark out of 10, are refused; a % in code is not a score (field run 2026-12-20)', () => {
+  const second = VALID_PRD + '\n## Worth adding\n\n- **Frontend?** Only the service.\n\n## Notes\n\nx\n\n## Worth adding\n\n- **Coverage** 80% done.\n';
+  assert.deepEqual(validateDoc('prd', second).rules, ['advice']);
+  assert.deepEqual(validateDoc('prd', VALID_PRD + '\n## Worth adding\n').rules, ['advice']);
+  for (const bad of ['- **Docs** 7/10 complete.', '- **Docs** 7 out of 10.']) assert.deepEqual(validateDoc('prd', VALID_PRD + `\n## Worth adding\n\n${bad}\n`).rules, ['advice'], bad);
+  assert.deepEqual(validateDoc('prd', VALID_PRD + '\n## Worth adding\n\n- **Encoding** URLs use `%20` for a space.\n').rules, []);
+});
