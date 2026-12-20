@@ -105,3 +105,17 @@ test('--json prints one object a launcher can read', () => {
   assert.deepEqual(out.languages, ['Go']);
   assert.equal(typeof out.gh.installed, 'boolean');
 });
+
+test('the probe lists the agent instructions the repository holds and suggests a mode from them', () => {
+  const eng = probe(repo({ 'package.json': '{}', 'src/a.js': 'x', 'AGENTS.md': '# rules', 'CLAUDE.md': '@AGENTS.md', '.github/copilot-instructions.md': 'x', 'docs/AGENTS.md': 'not the root' }), gitOnly());
+  assert.deepEqual(eng.instructions.sort(), ['.github/copilot-instructions.md', 'AGENTS.md', 'CLAUDE.md']);
+  assert.equal(eng.suggestedMode, 'engineering');
+  assert.match(report(eng), /- Agent instructions in the repository: .*AGENTS\.md/);
+  assert.match(report(eng), /Suggested mode: engineering \(code that already tells its agents how to work\)\. A suggestion: the human chooses\./);
+  // Code without instructions, and instructions without code, are product.
+  assert.equal(probe(repo({ 'package.json': '{}', 'src/a.js': 'x' }), gitOnly()).suggestedMode, 'product');
+  const empty = probe(repo({ 'AGENTS.md': '# rules' }), gitOnly());
+  assert.equal(empty.kind, 'greenfield');
+  assert.equal(empty.suggestedMode, 'product');
+  assert.match(report(empty), /Suggested mode: product \(nothing to start from yet\)/);
+});

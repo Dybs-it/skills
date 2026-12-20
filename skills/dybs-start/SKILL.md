@@ -80,16 +80,28 @@ not open with the question above and do not wait:
   `needs-you` line in `dybs/log.md`. Never invent who the users are: with no
   answer and nothing in the repository, write that it is unknown.
 - No route given: quick start with `checkins: none`, skipping nothing
-  (thorough needs answers, and nobody is there to give them).
+  (thorough needs answers, and nobody is there to give them). In
+  engineering mode, take its one route instead (see **3. Route**): the same
+  quick depth and `checkins: none`, with its docs skipped.
+- No mode given: product mode. A mode given is taken as it is.
 - Go straight to **4. Set up** and **5. Status and route**, and say in the
   final report that the kickoff ran unattended.
 
 ## 2. A few sharp questions
 
-Two questions come first, always, because they decide how the rest of the
-intake runs. Answer them from the probe and the brain dump where you can,
-and ask only what is left:
+The mode comes first, then two questions, always, because they decide how
+the rest of the intake runs. Answer them from the probe and the brain dump
+where you can, and ask only what is left:
 
+- **How do you want to start?** Engineering mode (`mode: engineering`):
+  straight to the work loop. You pre-fill a short PRD, the architecture and
+  How we work from the project's own files, and the human checks and
+  accepts them. For code that already runs and a team or a person who
+  wants one way of working with agents now. Product mode
+  (`mode: product`): the whole intake, discovery included. For a new
+  product or a big change of direction. Recommend what the probe's
+  `Suggested mode` says, with its reason in one line; it is a suggestion,
+  never the answer. The mode is not about team size: a team can run either.
 - **What already exists?** Nothing yet (`exists: nothing`), research such
   as interviews, notes or data (`exists: research`), or a product that
   already runs (`exists: code`).
@@ -148,7 +160,19 @@ Tailor the route to the type of project, and say what you would leave out:
 | Internal tool | ui is light | domain, scope |
 | AI agent or automation | ui unless it has screens | domain, architecture (failure, cost, safety) |
 
-**Discovery** (map, sketch, decide) follows the two kickoff answers:
+**Engineering mode** has one route, so do not offer A to D: say what it
+makes and what it leaves out, and ask only the depth of the architecture
+and How we work (quick or thorough; recommend thorough for architecture
+when the code is large or several people work on it).
+
+- Keeps: `prd` (always quick, under `quick:`), `architecture`, `working`.
+- Skips: map, sketch, decide, scope, ux and ui, and domain unless the human
+  wants one glossary now. Each can be added later by taking it off `skip:`.
+- With `decides: team`, ask who the lead is: the one person who accepts the
+  docs for the team. `dybs-working` writes the name in How we work.
+
+**Product mode** offers A to D as above. **Discovery** (map, sketch,
+decide) follows the two kickoff answers:
 
 | | Map | Sketch and Decide |
 |---|---|---|
@@ -180,8 +204,8 @@ Wait for their choice. Their word decides; do not start drafting before it.
    unless they already exist.
 3. Write `dybs/project.md` from `assets/project.md`: name, one line, Why, Who
    and Now from the kickoff, and the frontmatter from their choices (`type`,
-   `stage`, `horizon`, `depth`, `quick:`, `thorough:`, `checkins`, `exists`,
-   `decides`, `skip`).
+   `mode`, `stage`, `horizon`, `depth`, `quick:`, `thorough:`, `checkins`,
+   `exists`, `decides`, `skip`).
    For existing projects, Now describes what actually runs today, read from
    the code. Mark anything you inferred *(assumption)*.
 4. Start `dybs/log.md` with a `kickoff` line for every answer and choice,
@@ -247,10 +271,11 @@ caps) and the readiness checklist of each doc follow them.
 9. An accepted doc is not changed, neither its content nor its frontmatter settings (anything but `status`, `updated`, `accepted` and `accepted-hash`), not even for a typo. Any change sets `status: draft` and removes `accepted` and `accepted-hash`, and the human accepts again. (`accepted-hash` is written by the validator's `--accept` and lets it detect a change. Checking by hand cannot recompute it: report such a doc as accepted but not verified, and a doc accepted without `accepted-hash` the same way.)
 10. In project.md, `quick:`, `thorough:` and `skip:` name only known docs (map, sketch, decide, prd, scope, domain, architecture, ux, ui, working), no doc is both `quick` and `thorough`, and `skip:` keeps what a remaining doc needs (sketch needs map; decide needs sketch; scope, domain, architecture and ux need prd; ui needs ux). `working` is never skipped: every project says how its work is tested and merged.
 11. In working.md, `github` is `yes` or `no`, `pull-requests` is `per-task` or `none`, and `runtime` is `none` or `herdr`, each when present. Scripts and the app act on these values, so nothing else is read.
-12. In project.md, `checkins`, when present, is `each-doc`, `end` or `none`. With `none`, every doc that is not skipped is quick (no `depth: thorough` that applies, nothing under `thorough:`): thorough needs answers.
-13. No raw HTML outside code: no HTML tag such as `<pre>`, `<div>` or `<details>` anywhere in the text as it renders, and nothing starting with `<?`, `<!` or `<![CDATA[`. It changes what renders in ways a reader of the source cannot see. HTML comments, autolinks (`<https://…>`), and link destinations and titles and reference definitions (`[docs](<details>)`, `[docs]: <details>`) are fine.
-14. No `{{...}}`, TODO or TBD in the text as it renders: HTML comments, link destinations and titles, and reference definitions do not count (a URL that holds TODO is fine). In a draft this is a warning; in an accepted doc it is an error.
-15. A question the human sent to someone else is written in the doc's open questions as one list item, exactly `- **Waiting on <who>** (since YYYY-MM-DD): <question> Ask: <what to ask>`, with a real date; any other line that starts `**Waiting on` is an error. A doc with such a line is not accepted: it stays a draft until the question is answered and the line removed. The agent's own *(assumption)* items do not block acceptance.
+12. In project.md, `mode`, when present, is `product` or `engineering`. Without it the project is in product mode.
+13. In project.md, `checkins`, when present, is `each-doc`, `end` or `none`. With `none`, every doc that is not skipped is quick (no `depth: thorough` that applies, nothing under `thorough:`): thorough needs answers.
+14. No raw HTML outside code: no HTML tag such as `<pre>`, `<div>` or `<details>` anywhere in the text as it renders, and nothing starting with `<?`, `<!` or `<![CDATA[`. It changes what renders in ways a reader of the source cannot see. HTML comments, autolinks (`<https://…>`), and link destinations and titles and reference definitions (`[docs](<details>)`, `[docs]: <details>`) are fine.
+15. No `{{...}}`, TODO or TBD in the text as it renders: HTML comments, link destinations and titles, and reference definitions do not count (a URL that holds TODO is fine). In a draft this is a warning; in an accepted doc it is an error.
+16. A question the human sent to someone else is written in the doc's open questions as one list item, exactly `- **Waiting on <who>** (since YYYY-MM-DD): <question> Ask: <what to ask>`, with a real date; any other line that starts `**Waiting on` is an error. A doc with such a line is not accepted: it stays a draft until the question is answered and the line removed. The agent's own *(assumption)* items do not block acceptance.
 <!-- rules:end -->
 
 <!-- contract:start (generated by scripts/sync-rules.mjs, do not edit) -->

@@ -184,6 +184,7 @@ const VALID_PROJECT = readFileSync(join(SAMPLE, 'dybs/project.md'), 'utf8');
 const BREAK_PROJECT = {
   'doc-lists': (t) => t.replace(/^skip:.*$/m, 'skip:\nthorough: archtecture'),
   'checkins': (t) => t.replace('checkins: each-doc', 'checkins: en'),
+  'mode': (t) => t.replace('checkins: each-doc', 'checkins: each-doc\nmode: engineer'),
 };
 const VALID_WORKING = readFileSync(join(SAMPLE, 'dybs/context/working.md'), 'utf8');
 // Rules that only apply to working.md are broken there.
@@ -3826,4 +3827,25 @@ test('a pull request policy the loop cannot route is not offered', () => {
   assert.equal(r.ok, false);
   assert.ok(validateDoc('working', VALID_WORKING.replace('pull-requests: per-task', 'pull-requests: per-idea')).rules.includes('working-settings'));
   rmSync(dir, { recursive: true });
+});
+
+test('engineering mode: project.md takes mode, and the docs it skips pass the skip rules', () => {
+  const withMode = (mode, skip = '') => validateDoc('project', VALID_PROJECT.replace('checkins: each-doc', `checkins: each-doc\nmode: ${mode}`).replace(/^skip:.*$/m, `skip: ${skip}`));
+  assert.deepEqual(withMode('product').rules, []);
+  // Engineering keeps prd, architecture and working; domain is optional.
+  assert.deepEqual(withMode('engineering', 'map, sketch, decide, scope, domain, ux, ui').rules, []);
+  assert.deepEqual(withMode('engineering', 'map, sketch, decide, scope, ux, ui').rules, []);
+  assert.deepEqual(withMode('Engineering').rules, ['mode']);
+  assert.deepEqual(withMode('team').rules, ['mode']);
+  // The template's placeholder is the placeholder rule's to report.
+  assert.ok(!withMode('{{product | engineering}}').rules.includes('mode'));
+  // Without mode: product, the intake of before.
+  assert.deepEqual(validateDoc('project', VALID_PROJECT).rules, []);
+});
+
+test('an unattended kickoff in engineering mode takes its route, not "skipping nothing"', () => {
+  const skill = readFileSync(join(ROOT, 'skills/dybs-start/SKILL.md'), 'utf8').replace(/\s+/g, ' ');
+  const unattended = skill.slice(skill.indexOf('No route given'), skill.indexOf('No mode given'));
+  assert.match(unattended, /In engineering mode, take its one route instead/);
+  assert.match(unattended, /quick depth and `checkins: none`, with its docs skipped/);
 });

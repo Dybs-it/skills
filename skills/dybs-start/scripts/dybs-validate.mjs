@@ -92,6 +92,10 @@ export const SETTING_TEXT = { issues: /^[\p{L}\p{N}][^\n\r:#{}|`]{0,79}$/u };
 export const STATUSES = ['draft', 'accepted'];
 export const DEPTHS = ['quick', 'thorough'];
 export const CHECKINS = ['each-doc', 'end', 'none'];
+// Where the intake starts: product runs the whole intake, engineering goes
+// to the work loop with a short PRD, the architecture and How we work.
+// Absent means product, the intake of before.
+export const MODES = ['product', 'engineering'];
 // The same rules in words, for an agent checking a doc by hand when the
 // validator is not installed. Every id here is enforced in validateDoc, and
 // tests keep the skills' standalone sections in step with this list.
@@ -107,6 +111,7 @@ export const MANUAL_RULES = [
   { id: 'accepted-hash', text: 'An accepted doc is not changed, neither its content nor its frontmatter settings (anything but `status`, `updated`, `accepted` and `accepted-hash`), not even for a typo. Any change sets `status: draft` and removes `accepted` and `accepted-hash`, and the human accepts again. (`accepted-hash` is written by the validator\'s `--accept` and lets it detect a change. Checking by hand cannot recompute it: report such a doc as accepted but not verified, and a doc accepted without `accepted-hash` the same way.)' },
   { id: 'doc-lists', text: 'In project.md, `quick:`, `thorough:` and `skip:` name only known docs (map, sketch, decide, prd, scope, domain, architecture, ux, ui, working), no doc is both `quick` and `thorough`, and `skip:` keeps what a remaining doc needs (sketch needs map; decide needs sketch; scope, domain, architecture and ux need prd; ui needs ux). `working` is never skipped: every project says how its work is tested and merged.' },
   { id: 'working-settings', text: 'In working.md, `github` is `yes` or `no`, `pull-requests` is `per-task` or `none`, and `runtime` is `none` or `herdr`, each when present. Scripts and the app act on these values, so nothing else is read.' },
+  { id: 'mode', text: 'In project.md, `mode`, when present, is `product` or `engineering`. Without it the project is in product mode.' },
   { id: 'checkins', text: 'In project.md, `checkins`, when present, is `each-doc`, `end` or `none`. With `none`, every doc that is not skipped is quick (no `depth: thorough` that applies, nothing under `thorough:`): thorough needs answers.' },
   { id: 'html', text: 'No raw HTML outside code: no HTML tag such as `<pre>`, `<div>` or `<details>` anywhere in the text as it renders, and nothing starting with `<?`, `<!` or `<![CDATA[`. It changes what renders in ways a reader of the source cannot see. HTML comments, autolinks (`<https://…>`), and link destinations and titles and reference definitions (`[docs](<details>)`, `[docs]: <details>`) are fine.' },
   { id: 'placeholder', text: 'No `{{...}}`, TODO or TBD in the text as it renders: HTML comments, link destinations and titles, and reference definitions do not count (a URL that holds TODO is fine). In a draft this is a warning; in an accepted doc it is an error.' },
@@ -1095,6 +1100,9 @@ export function validateDoc(name, text, requestedDepth = 'quick', checkins = und
       }
       const both = [...list(data.quick)].filter((n) => list(data.thorough).has(n));
       if (both.length) fail('doc-lists', `${both.join(', ')} listed under both "quick:" and "thorough:"`);
+      if (data.mode !== undefined && !data.mode.includes('{{') && !MODES.includes(data.mode)) {
+        fail('mode', `"mode" must be one of ${MODES.join('|')} (found "${data.mode}")`);
+      }
       if (data.checkins !== undefined && !CHECKINS.includes(data.checkins)) {
         fail('checkins', `"checkins" must be one of ${CHECKINS.join('|')} (found "${data.checkins}")`);
       }
