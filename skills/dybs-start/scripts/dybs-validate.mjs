@@ -115,6 +115,7 @@ export const MANUAL_RULES = [
   { id: 'checkins', text: 'In project.md, `checkins`, when present, is `each-doc`, `end` or `none`. With `none`, every doc that is not skipped is quick (no `depth: thorough` that applies, nothing under `thorough:`): thorough needs answers.' },
   { id: 'html', text: 'No raw HTML outside code: no HTML tag such as `<pre>`, `<div>` or `<details>` anywhere in the text as it renders, and nothing starting with `<?`, `<!` or `<![CDATA[`. It changes what renders in ways a reader of the source cannot see. HTML comments, autolinks (`<https://…>`), and link destinations and titles and reference definitions (`[docs](<details>)`, `[docs]: <details>`) are fine.' },
   { id: 'placeholder', text: 'No `{{...}}`, TODO or TBD in the text as it renders: HTML comments, link destinations and titles, and reference definitions do not count (a URL that holds TODO is fine). In a draft this is a warning; in an accepted doc it is an error.' },
+  { id: 'advice', text: 'Tips on what a doc leaves out go in an optional `## Worth adding` section: at most three list items, each exactly `- **<what is missing>** <why it helps, or a question>`, or the one line `None.` when nothing is worth adding. A tip is advice, never required to accept, and never a percentage or score: no `%` in the section.' },
   { id: 'waiting', text: 'A question the human sent to someone else is written in the doc\'s open questions as one list item, exactly `- **Waiting on <who>** (since YYYY-MM-DD): <question> Ask: <what to ask>`, with a real date; any other line that starts `**Waiting on` is an error. A doc with such a line is not accepted: it stays a draft until the question is answered and the line removed. The agent\'s own *(assumption)* items do not block acceptance.' },
 ];
 
@@ -1059,6 +1060,40 @@ export function parseWaiting(text) {
   return { waiting, malformed };
 }
 
+// At most three tips on what a doc leaves out, written by the skill that
+// drafted it from what is there (the frontend when only the backend is
+// described). Advice, never a score: no tip is required to accept, and a
+// doc never says how complete it is. In an optional `## Worth adding`
+// section, one list item per tip:
+//   - **Database design?** I see a Postgres client, but no tables described.
+// or the one line `None.` when the skill looked and found no gap worth naming.
+export const ADVICE_MAX = 3;
+export const ADVICE_FORM = '- **<what is missing>** <why it helps, or a question>';
+const ADVICE_HEAD = /^ {0,3}##[ \t]+worth adding[ \t]*#*[ \t]*$/i;
+const ADVICE_ITEM = /^[-*+][ \t]+\*\*([^*\n]*[^*\s])\*\*[ \t]+(\S.*)$/;
+export function parseAdvice(text) {
+  const { data, body } = parseFrontmatter(text);
+  const lines = visibleText(data ? body : text).split('\n');
+  const at = lines.findIndex((l) => ADVICE_HEAD.test(l));
+  if (at < 0) return { present: false, none: false, tips: [], malformed: [] };
+  const tips = [];
+  const malformed = [];
+  let none = false;
+  for (let i = at + 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^ {0,3}#{1,2}(?:[ \t]|$)/.test(line)) break;
+    if (!line.trim()) continue;
+    let whole = line.trim();
+    while (i + 1 < lines.length && lines[i + 1].trim() && !ITEM_END.test(lines[i + 1])) whole += ` ${lines[++i].trim()}`;
+    whole = whole.replace(/\s+/g, ' ');
+    const m = /^[-*+][ \t]/.test(line) ? ADVICE_ITEM.exec(whole) : null;
+    if (m && !/%/.test(whole)) tips.push({ head: m[1].trim(), body: m[2].trim() });
+    else if (/^none\.?$/i.test(whole)) none = true;
+    else malformed.push(whole);
+  }
+  return { present: true, none: none && !tips.length, tips, malformed: none && tips.length ? [...malformed, 'None.'] : malformed };
+}
+
 // requestedDepth is what project.md asks for this doc; documentDepth is what
 // the doc says it was written at. The cap follows the doc. A doc written at
 // quick depth where thorough is requested needs deepening; it is never
@@ -1337,10 +1372,16 @@ export function validateDoc(name, text, requestedDepth = 'quick', checkins = und
     fail('waiting', `not accepted while a question waits on someone: ${waitingSummary(waiting)}. Set status: draft and remove accepted and accepted-hash; accept once they answered`);
   }
 
+  // Tips are advice: at most three, each in the one form, never a score.
+  const advice = parseAdvice(text);
+  for (const a of advice.malformed) fail('advice', `a tip under "## Worth adding" reads "${ADVICE_FORM}", with no percentage or score, or the section is the one line "None." (found: ${a.slice(0, 60)})`);
+  if (advice.tips.length > ADVICE_MAX) fail('advice', `at most ${ADVICE_MAX} tips under "## Worth adding" (found ${advice.tips.length}): keep the ones that matter most`);
+
   return {
     name, file: spec.file, status: data?.status ?? null,
     requestedDepth, documentDepth, needsDeepening,
     waiting,
+    advice: advice.tips,
     // Accepted through --accept: a later edit is detectable (and then fails).
     fingerprinted: data?.status === 'accepted' && !!data['accepted-hash'],
     words, errors, warnings, rules: [...rules],
