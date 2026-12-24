@@ -70,12 +70,20 @@ test('test tools, commands, CI, tokens and a style guide are found from the file
 
 test('agents, gh and Herdr are found on PATH without being run', () => {
   const env = gitOnly();
-  for (const b of ['claude', 'herdr']) { writeFileSync(join(env.PATH, b), '#!/bin/sh\necho ran > "$0.ran"\n'); chmodSync(join(env.PATH, b), 0o755); }
+  for (const b of ['claude', 'herdr-core']) { writeFileSync(join(env.PATH, b), '#!/bin/sh\necho ran > "$0.ran"\n'); chmodSync(join(env.PATH, b), 0o755); }
   const p = probe(repo(), env);
   assert.deepEqual(p.agents, ['Claude Code']);
   assert.equal(p.runtime.herdr, true);
   assert.equal(onPath('codex', env), false);
   assert.deepEqual(readdirSync(env.PATH).filter((f) => f.endsWith('.ran')), []);
+});
+
+test('Herdr is its runtime, herdr-core: the older terminal app named herdr does not count', () => {
+  const env = gitOnly();
+  writeFileSync(join(env.PATH, 'herdr'), '#!/bin/sh\n'); chmodSync(join(env.PATH, 'herdr'), 0o755);
+  assert.match(report(probe(repo(), env)), /^- Herdr: not installed$/m);
+  writeFileSync(join(env.PATH, 'herdr-core'), '#!/bin/sh\n'); chmodSync(join(env.PATH, 'herdr-core'), 0o755);
+  assert.match(report(probe(repo(), env)), /^- Herdr: installed$/m);
 });
 
 test('the probe changes nothing in the project', () => {
