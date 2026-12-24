@@ -118,7 +118,9 @@ export function probe(rootArg = '.', env = process.env) {
   // instruction files, read by the doc skills before they ask anything.
   const instructions = files.filter((f) => INSTRUCTION_FILES.includes(f));
   const agents = Object.entries(AGENTS).filter(([bin]) => onPath(bin, env)).map(([, name]) => name);
-  const runtime = { herdr: onPath('herdr', env), tmux: onPath('tmux', env) };
+  // Herdr is its runtime, herdr-core: its app and its `hc` command both use it.
+  // The older terminal app named `herdr` shares no agents with it.
+  const runtime = { herdr: onPath('herdr-core', env), tmux: onPath('tmux', env) };
   const dybs = { folder: existsSync(join(root, 'dybs')), project: existsSync(join(root, 'dybs/project.md')), working: existsSync(join(root, 'dybs/context/working.md')) };
 
   const kind = languages.length || files.some((f) => /\.(js|ts|py|rb|go|rs|java|php|swift|kt|cs)$/.test(f)) ? 'existing' : 'greenfield';

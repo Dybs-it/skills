@@ -742,7 +742,8 @@
   ],
   "dybs-start/scripts/dybs-probe.mjs": [
     "1ef6a120f162eb8c98f999bab0717e3aa9898665c0d647e6b8200193cc4672bf",
-    "bac95cc1b8287dc851a7c6d5cd23c34a87b11a13ba7342ff6634ec4442dbbdd3"
+    "bac95cc1b8287dc851a7c6d5cd23c34a87b11a13ba7342ff6634ec4442dbbdd3",
+    "1c622c98608021e54ced04a8f8c220590fd7e00e19372504276a238d8d2417b6"
   ],
   "dybs-start/scripts/dybs-validate.mjs": [
     "3da8e7840d04cc809867f20bdadb9b94e60cd8871c90ed1e7825c6e767d81268",
