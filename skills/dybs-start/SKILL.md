@@ -1,6 +1,8 @@
 ---
 name: dybs-start
 description: Kick off a project in the Dybs method, the way a good agency or freelancer runs a kickoff. Asks for the idea in a few lines, asks a few sharp questions (type of project, who it is for, where it stands, how long it should live), then advises how to continue and lets the human choose (quick, thorough, custom, or park it). Sets up the dybs/ folder and routes through prd, scope, domain, architecture, ux, ui. Use when the user says "dybs start", "kickoff", "getting started", "new project", "set up dybs", "what's next in getting started", or invokes dybs-start by name.
+metadata:
+  version: "0.11.2"
 ---
 
 # dybs-start

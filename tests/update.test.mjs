@@ -367,6 +367,17 @@ test('the gate template parses and computes', async () => {
   rmSync(repo, { recursive: true });
 });
 
+test('the release names its version in three places, and they agree', () => {
+  // The copy a person has says which release it is in the front matter of
+  // dybs-start, the skill that is always there: the Dybs app reads it.
+  const { version } = JSON.parse(readFileSync(join(PKG_ROOT, 'package.json'), 'utf8'));
+  assert.match(version, /^\d+\.\d+\.\d+$/);
+  assert.equal(JSON.parse(readFileSync(join(PKG_ROOT, '.claude-plugin/plugin.json'), 'utf8')).version, version);
+  const front = readFileSync(join(SKILLS_SRC, 'dybs-start', SKILL), 'utf8').split('\n---\n')[0];
+  assert.deepEqual(front.match(/^\s*version:.*$/gm), [`  version: "${version}"`]);
+  assert.match(front, /^metadata:$/m);
+});
+
 test('docs/sources.md describes every skill', () => {
   const t = readFileSync(join(PKG_ROOT, 'docs/sources.md'), 'utf8');
   for (const s of skillNames()) {

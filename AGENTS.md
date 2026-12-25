@@ -33,6 +33,10 @@
 - The order of the steps, the lanes and what a task needs next are code in
   the same script (`next`, `taskInfo`, `findings`). A skill never decides
   what runs next; it says what the script says.
+- A version is raised in three places together: `package.json`,
+  `.claude-plugin/plugin.json` and the front matter of
+  `skills/dybs-start/SKILL.md` (`metadata.version`), which is how an installed
+  copy says which release it is. A test holds them equal.
 - After changing anything under `skills/`, run `npm run record-hashes`.
   `src/known-hashes.json` is append-only. `npm test` must pass.
   CI (`.github/workflows/tests.yml`) runs the tests on Node 20 and 22 and
